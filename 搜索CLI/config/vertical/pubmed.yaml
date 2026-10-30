@@ -1,0 +1,20 @@
+id: pubmed
+label: PubMed 生物医学
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  db: pubmed
+  retmode: json
+  retmax: "{{ limit }}"
+  term: "{{ query }}"
+paths:
+  items: esearchresult.idlist
+notes: "esearch 返回 PMID 列表；摘要用 europepmc 补充"

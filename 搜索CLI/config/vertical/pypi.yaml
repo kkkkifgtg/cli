@@ -1,0 +1,15 @@
+id: pypi
+label: PyPI 包版本
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://pypi.org/pypi/{{ query }}/json"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+paths:
+  items: releases
+notes: "query=精确包名；返回该包全部版本与元数据"

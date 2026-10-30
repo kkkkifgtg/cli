@@ -26,10 +26,12 @@ def _resolve_chain(spec: EngineSpec, query: str, store: CredentialStore) -> obje
             vars["prev"] = prev
         params = render_template(step.get("params") or {}, vars) or {}
         body = render_template(step.get("json"), vars) if step.get("json") is not None else None
-        url = merge_params(str(step.get("url") or spec.endpoint), params)
+        form = render_template(step.get("form_body") or {}, vars) or None
+        url = merge_params(render_template(str(step.get("url") or spec.endpoint), vars), params)
         method = str(step.get("method") or spec.method or "GET").upper()
         one = EngineSpec(**{**spec.__dict__, "method": method})
-        status, text, _h = http_send(one, url, json_body=body)
+        status, text, _h = http_send(one, url, json_body=body,
+                                     form_data=form if isinstance(form, dict) else None)
         if status != 200:
             raise EngineError("", f"HTTP {status}", status=status, body=text[:400])
         try:
@@ -64,14 +66,16 @@ def run_find(source: str, query: str, *, limit: int = 10, no_cache: bool = False
     error = ""
     data: object = None
     try:
-        vars = {"query": query, "limit": limit}
+        vars = {"query": query, "limit": limit, "query_parts": query.split()}
         if (spec.time_filter or {}).get("chain"):
             data = _resolve_chain(spec, query, store)
         else:
             params = render_template(spec.params, vars) or {}
             body = render_template(spec.json_body, vars) if spec.json_body is not None else None
-            url = merge_params(spec.endpoint, params)
-            status, text, _h = http_send(spec, url, json_body=body)
+            form = render_template(spec.form_body, vars) if spec.form_body else None
+            url = merge_params(render_template(spec.endpoint, vars), params)
+            status, text, _h = http_send(spec, url, json_body=body,
+                                         form_data=form if isinstance(form, dict) else None)
             if status != 200:
                 error = f"HTTP {status}: {text[:200]}"
             else:

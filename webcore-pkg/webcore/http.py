@@ -24,16 +24,35 @@ from .reliability import rate_limit
 try:
     from curl_cffi import requests as _cffi_requests
     from curl_cffi.requests.exceptions import RequestException as _CurlRequestException
+    try:
+        from curl_cffi.requests.exceptions import CertificateVerifyError as _CurlCertError
+    except ImportError:  # 旧版 curl_cffi 没有这个专门异常
+        _CurlCertError = None
     LOCKED_IMPERSONATE = "chrome131"  # 画像锁定：TLS/HTTP2/UA 三层同源，禁止随机化
 except ImportError:
     _cffi_requests = None
     _CurlRequestException = None
+    _CurlCertError = None
     LOCKED_IMPERSONATE = None
 
 # curl_cffi 的异常继承自 OSError，与 requests 的异常体系互不隶属。
 # 国内大量站点证书链缺中间证书（curl 60）或 443 端口不握 TLS（curl 35），
 # 若只捕获 requests.RequestException，这些失败会穿透到外层记为「异常」，
 # 从而跳过 Edge 浏览器兜底——实测多家国内站点（搜索分析站/新闻门户）的 https 均如此。
+def _is_tls_cert_failure(exc: BaseException) -> bool:
+    """libcurl 的证书/TLS 握手类失败（curl 60 证书链 / curl 35 握手 / SSL 字样）。
+
+    国内大量站点证书链缺中间证书或 TLS 协商异常；libcurl 的 CA 库较旧，
+    这类失败回退 requests（certifi 全量证书包）即可恢复，其它网络错误照常抛出。
+    """
+    if _CurlCertError is not None and isinstance(exc, _CurlCertError):
+        return True
+    msg = str(exc).lower()
+    return ("certificate" in msg or "curl: (60)" in msg or "curl: (35)" in msg
+            or "curl: (92)" in msg   # HTTP/2 流重置：requests 走 HTTP/1.1 可绕过
+            or ("ssl" in msg and "error" in msg))
+
+
 NET_ERRORS: tuple = (
     (requests.RequestException, _CurlRequestException)
     if _CurlRequestException is not None
@@ -379,9 +398,23 @@ def direct_html(url: str, referer: str | None = None,
             headers["If-Modified-Since"] = cond["Last-Modified"]
     proxies = HOOKS.proxies() if HOOKS.proxies else None
     if _cffi_requests is not None:
-        resp = _cffi_requests.get(url, headers=headers, timeout=15,
-                                  impersonate=LOCKED_IMPERSONATE, proxies=proxies,
-                                  cookies=jar, allow_redirects=True)
+        try:
+            resp = _cffi_requests.get(url, headers=headers, timeout=15,
+                                      impersonate=LOCKED_IMPERSONATE, proxies=proxies,
+                                      cookies=jar, allow_redirects=True)
+        except Exception as _ce:
+            # libcurl 证书/TLS 握手类失败（curl 60/35）：回退 requests（certifi 全量证书包）。
+            if not _is_tls_cert_failure(_ce):
+                raise
+            resp = session().get(url, headers=headers, timeout=(3, 15),
+                                 proxies=proxies, cookies=jar)
+            if resp.status_code == 304:
+                return 304, "", None
+            if cache is not None:
+                cache.put(url, resp.headers)
+            meta = meta_headers(resp.headers)
+            meta["_final_url"] = resp.url
+            return resp.status_code, decode_body(resp), meta
         body, hdrs = resp.content, dict(resp.headers)
         status = resp.status_code
         # curl_cffi 走 libcurl，304 判定保留给 requests 路径的条件缓存协议
@@ -464,10 +497,15 @@ def generic_request(method: str, url: str, *, headers: dict | None = None,
     if jar:
         kwargs["cookies"] = jar
     if _cffi_requests is not None:
-        resp = _cffi_requests.request(method.upper(), url, impersonate=LOCKED_IMPERSONATE, **kwargs)
-        hdrs = dict(resp.headers)
-        return (resp.status_code, decode_bytes(resp.content, hdrs), hdrs,
-                {k: v for k, v in (getattr(resp, "cookies", {}) or {}).items()})
+        try:
+            resp = _cffi_requests.request(method.upper(), url, impersonate=LOCKED_IMPERSONATE, **kwargs)
+            hdrs = dict(resp.headers)
+            return (resp.status_code, decode_bytes(resp.content, hdrs), hdrs,
+                    {k: v for k, v in (getattr(resp, "cookies", {}) or {}).items()})
+        except Exception as _ce:
+            # 证书/TLS 握手类失败（curl 60/35）→ 回退 requests（certifi 全量证书包）
+            if not _is_tls_cert_failure(_ce):
+                raise
     resp = session().request(method.upper(), url, **kwargs)
     hdrs = dict(resp.headers)
     return resp.status_code, decode_body(resp), hdrs, dict(resp.cookies)

@@ -1,0 +1,23 @@
+id: github
+label: GitHub
+kind: platform
+group: explicit
+order: 100
+endpoint: https://api.github.com/search/repositories
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+headers:
+  Accept: application/vnd.github+json
+params:
+  q: "{{ query }}"
+  per_page: "{{ limit }}"
+response: json
+parser: json_paths
+paths:
+  items: items
+  url: html_url
+  title: full_name
+  snippet: description
+notes: "官方 API 免 key（60 次/小时/IP）"

@@ -50,6 +50,7 @@ def _spec_from(doc: dict, path: Path) -> EngineSpec:
         mcp_tool=str(doc.get("mcp_tool") or ""),
         params=dict(doc.get("params") or {}),
         json_body=doc.get("json"),
+        form_body=dict(doc.get("form_body") or {}),
         headers={str(k): str(v) for k, v in (doc.get("headers") or {}).items()},
         browser_ua=bool(doc.get("browser_ua", False)),
         browser_render=bool(doc.get("browser_render", False)),

@@ -1,0 +1,18 @@
+id: openalex
+label: OpenAlex 学术图谱
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://api.openalex.org/works"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  search: "{{ query }}"
+  per-page: "{{ limit }}"
+paths:
+  items: results
+notes: "开放学术目录：作品/作者/机构/引用"

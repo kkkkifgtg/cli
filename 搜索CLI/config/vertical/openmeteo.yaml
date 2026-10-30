@@ -1,0 +1,24 @@
+id: openmeteo
+label: Open-Meteo 天气
+kind: vertical
+group: explicit
+order: 100
+endpoint: https://geocoding-api.open-meteo.com/v1/search
+method: GET
+transport: json
+default_limit: 5
+timeout: 25
+response: json
+parser: json_paths
+time_filter:
+  chain:
+    - url: https://geocoding-api.open-meteo.com/v1/search
+      params:
+        name: "{{ query }}"
+        count: "1"
+    - url: https://api.open-meteo.com/v1/forecast
+      params:
+        latitude: "{{ prev.results.0.latitude }}"
+        longitude: "{{ prev.results.0.longitude }}"
+        current_weather: "true"
+notes: "两步链：地理编码→当前天气"

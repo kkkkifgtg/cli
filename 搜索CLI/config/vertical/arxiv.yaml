@@ -1,0 +1,17 @@
+id: arxiv
+label: arXiv 预印本
+kind: vertical
+group: explicit
+order: 100
+enabled: false   # 2026-10-31 实测 export.arxiv.org 连接超时不可达（境外被墙），禁用
+endpoint: "https://export.arxiv.org/api/query"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  search_query: "all:{{ query }}"
+  max_results: "{{ limit }}"
+notes: "返回 Atom XML 文本（非 JSON，data 为原文）"

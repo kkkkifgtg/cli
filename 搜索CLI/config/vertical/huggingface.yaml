@@ -1,0 +1,17 @@
+id: huggingface
+label: HuggingFace 模型
+kind: vertical
+group: explicit
+order: 100
+enabled: false   # 2026-10-31 实测连接超时不可达（境外被墙），禁用
+endpoint: "https://huggingface.co/api/models"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  search: "{{ query }}"
+  limit: "{{ limit }}"
+notes: "返回下载量/点赞/最近更新"

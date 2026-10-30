@@ -1,0 +1,24 @@
+id: stackoverflow
+label: Stack Overflow
+kind: platform
+group: explicit
+order: 100
+endpoint: https://api.stackexchange.com/2.3/search/advanced
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+params:
+  q: "{{ query }}"
+  site: stackoverflow
+  order: desc
+  sort: relevance
+  pagesize: "{{ limit }}"
+response: json
+parser: json_paths
+paths:
+  items: items
+  url: link
+  title: title
+  published: creation_date
+notes: "Stack Exchange 官方 API 免 key；响应 gzip 由 webcore 解码链处理"

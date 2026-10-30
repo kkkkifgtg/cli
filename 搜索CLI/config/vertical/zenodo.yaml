@@ -1,0 +1,18 @@
+id: zenodo
+label: Zenodo 研究数据
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://zenodo.org/api/records"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  q: "{{ query }}"
+  size: "{{ limit }}"
+paths:
+  items: hits.hits
+notes: "研究数据/软件存档检索"

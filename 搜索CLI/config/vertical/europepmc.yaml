@@ -1,0 +1,19 @@
+id: europepmc
+label: Europe PMC 生命科学
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  query: "{{ query }}"
+  format: json
+  pageSize: "{{ limit }}"
+paths:
+  items: resultList.result
+notes: "含预印本；标题/DOI/摘要"

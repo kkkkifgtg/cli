@@ -1,0 +1,22 @@
+id: qiita
+label: Qiita
+kind: platform
+group: explicit
+order: 100
+endpoint: https://qiita.com/api/v2/items
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+params:
+  query: "{{ query }}"
+  per_page: "{{ limit }}"
+response: json
+parser: json_paths
+paths:
+  items: ""
+  url: url
+  title: title
+  snippet: body
+  published: created_at
+notes: "官方公开 API 免 key；返回顶层数组（items 留空）"

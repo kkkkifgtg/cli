@@ -1,0 +1,19 @@
+id: aihot
+label: AI 热点资讯
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://aihot.news/api/v1/items"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  mode: selected
+  window: 7d
+  q: "{{ query }}"
+paths:
+  items: items
+notes: "编辑精选，最近 7 天窗口；摘要为 LLM 生成"

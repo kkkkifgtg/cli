@@ -1,0 +1,18 @@
+id: crossref
+label: Crossref DOI 文献
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://api.crossref.org/works"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  query: "{{ query }}"
+  rows: "{{ limit }}"
+paths:
+  items: message.items
+notes: "关键词检索学术作品（标题/DOI/年份）"

@@ -1,0 +1,19 @@
+id: registries
+label: Maven 中央库搜索
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://search.maven.org/solrsearch/select"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  q: "{{ query }}"
+  rows: "{{ limit }}"
+  wt: json
+paths:
+  items: response.docs
+notes: "Maven 坐标搜索；RubyGems/Go/DockerHub 等按同 schema 追加"

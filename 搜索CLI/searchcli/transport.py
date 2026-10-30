@@ -70,6 +70,11 @@ def _lookup(name: str, vars: dict):
     for seg in name.split("."):
         if isinstance(cur, dict) and seg in cur:
             cur = cur[seg]
+        elif isinstance(cur, list):
+            try:
+                cur = cur[int(seg)]
+            except (ValueError, IndexError):
+                return None
         else:
             return None
     return cur
@@ -143,9 +148,10 @@ def mcp_tool_call(spec: EngineSpec, arguments: dict, *, key: str | None = None,
 # ---------------------------------------------------------------- HTTP 出口 --
 
 def http_send(spec: EngineSpec, url: str, *, headers: dict | None = None,
-              json_body: Any = None, key: str | None = None,
+              json_body: Any = None, form_data: dict | None = None,
+              key: str | None = None,
               timeout: int | None = None) -> tuple[int, str, dict]:
-    """REST/JSON 引擎唯一出口。key 按 key_in 注入 header/query/body。"""
+    """REST/JSON 引擎唯一出口。key 按 key_in 注入 header/query/body；form_data 走表单编码。"""
     h = dict(spec.headers or {})
     h.update(headers or {})
     if spec.browser_ua and not any(k.lower() == "user-agent" for k in h):
@@ -163,9 +169,14 @@ def http_send(spec: EngineSpec, url: str, *, headers: dict | None = None,
         h["User-Agent"] = DEFAULT_UA
     full = merge_params(url, params)
     try:
-        status, text, hdrs, _ck = generic_request(
-            spec.method, full, headers=h, json_body=body, kind="api",
-            timeout=int(timeout or spec.timeout or 20))
+        if form_data is not None:
+            status, text, hdrs, _ck = generic_request(
+                spec.method, full, headers=h, data=form_data, kind="api",
+                timeout=int(timeout or spec.timeout or 20))
+        else:
+            status, text, hdrs, _ck = generic_request(
+                spec.method, full, headers=h, json_body=body, kind="api",
+                timeout=int(timeout or spec.timeout or 20))
     except NET_ERRORS as e:
         raise EngineError("transient", f"{type(e).__name__}: {e}") from e
     return status, text, hdrs

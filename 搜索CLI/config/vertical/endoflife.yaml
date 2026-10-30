@@ -1,0 +1,13 @@
+id: endoflife
+label: 产品支持周期 EOL
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://endoflife.date/api/{{ query }}.json"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+notes: "query=产品名（nodejs/python/ubuntu…）"

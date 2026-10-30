@@ -1,0 +1,15 @@
+id: frankfurter
+label: ECB 汇率
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://api.frankfurter.dev/v1/latest"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  from: "{{ query }}"
+notes: "query=源货币码（USD/EUR/CNY…）"

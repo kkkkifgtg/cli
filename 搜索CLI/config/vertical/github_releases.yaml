@@ -1,0 +1,13 @@
+id: github_releases
+label: GitHub 最新 Release
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://api.github.com/repos/{{ query }}/releases/latest"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+notes: "query=owner/repo；返回 tag/日期/发布说明"

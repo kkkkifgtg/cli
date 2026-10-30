@@ -1,0 +1,16 @@
+id: worldbank
+label: 世界银行指标
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://api.worldbank.org/v2/country/{{ query }}/indicator/NY.GDP.MKTP.CD"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  format: json
+  per_page: "{{ limit }}"
+notes: "query=国家码（CHN/USA…）；默认 GDP 指标"

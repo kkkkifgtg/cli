@@ -1,0 +1,15 @@
+id: cfets
+label: 人民币中间价
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+headers:
+  Referer: https://www.chinamoney.com.cn/chinese/bkccpr/
+notes: "PBOC 每交易日 9:15 公布；query 任意（全量币种表）"

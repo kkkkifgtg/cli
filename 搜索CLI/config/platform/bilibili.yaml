@@ -1,0 +1,25 @@
+id: bilibili
+label: B站
+kind: platform
+group: explicit
+order: 100
+endpoint: https://api.bilibili.com/x/web-interface/wbi/search/type
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+headers:
+  Referer: https://www.bilibili.com/
+params:
+  search_type: video
+  keyword: "{{ query }}"
+  page: 1
+response: json
+parser: json_paths
+paths:
+  items: data.result
+  url: arcurl
+  title: title
+  snippet: description
+  published: pubdate
+notes: "2026-10 实测 412（风控需 wbi 签名与 buvid Cookie）；暂按原样接入，412 会分类为 bot-wall，属预期降级"

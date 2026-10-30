@@ -1,0 +1,17 @@
+id: yahoofinance
+label: Yahoo 股价行情
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{{ query }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+enabled: false
+params:
+  range: 1d
+  interval: 1d
+notes: "query=股票代码；2026-10 实测 403（需 crumb），暂禁用"

@@ -1,0 +1,23 @@
+id: juejin
+label: 掘金
+kind: platform
+group: explicit
+order: 100
+endpoint: https://api.juejin.cn/search_api/v1/search
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+params:
+  query: "{{ query }}"
+  id_type: 0
+  limit: "{{ limit }}"
+  offset: 0
+response: json
+parser: json_paths
+paths:
+  items: data
+  url: result_model.article_info.link_url
+  title: result_model.article_info.title
+  snippet: result_model.article_info.brief_content
+notes: "实测 200；2026-10-31 校准：正文在 result_model.article_info 下"

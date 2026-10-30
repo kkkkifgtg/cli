@@ -1,0 +1,16 @@
+id: gleif
+label: GLEIF LEI 法人记录
+kind: vertical
+group: explicit
+order: 100
+# 方括号 filter 参数会被 urlencode 转义导致 400，直接拼进 endpoint 模板
+endpoint: "https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]={{ query }}&page[size]={{ limit }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+paths:
+  items: data
+notes: "按法人名或 LEI 码查（Apple/549300…）"

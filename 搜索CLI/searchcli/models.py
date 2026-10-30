@@ -47,6 +47,7 @@ class EngineSpec:
     mcp_tool: str = ""
     params: dict = field(default_factory=dict)
     json_body: Any = None
+    form_body: dict = field(default_factory=dict)   # POST 表单编码体（cninfo 等）
     headers: dict = field(default_factory=dict)
     browser_ua: bool = False               # 注入桌面浏览器 UA（exa 的 Cloudflare 需要）
     browser_render: bool = False           # 取页直接走 Edge（360）

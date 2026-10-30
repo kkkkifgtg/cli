@@ -1,0 +1,14 @@
+id: rdap
+label: RDAP 域名注册
+kind: vertical
+group: explicit
+order: 100
+enabled: false   # 2026-10-31 实测 rdap.org 403（Cloudflare），禁用
+endpoint: "https://rdap.org/domain/{{ query }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+notes: "query=域名（example.com）"

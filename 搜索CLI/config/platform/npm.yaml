@@ -1,0 +1,22 @@
+id: npm
+label: npm 包搜索
+kind: platform
+group: explicit
+order: 100
+endpoint: https://registry.npmjs.org/-/v1/search
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+params:
+  text: "{{ query }}"
+  size: "{{ limit }}"
+response: json
+parser: json_paths
+paths:
+  items: objects
+  url: package.links.npm
+  title: package.name
+  snippet: package.description
+  published: package.date
+notes: "registry 官方搜索 API 免 key"

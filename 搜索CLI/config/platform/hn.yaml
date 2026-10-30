@@ -1,0 +1,22 @@
+id: hn
+label: Hacker News
+kind: platform
+group: explicit
+order: 100
+endpoint: https://hn.algolia.com/api/v1/search
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+params:
+  query: "{{ query }}"
+  hitsPerPage: "{{ limit }}"
+response: json
+parser: json_paths
+paths:
+  items: hits
+  url: url
+  title: title
+  snippet: story_text
+  published: created_at
+notes: "Algolia 官方 API 免 key"

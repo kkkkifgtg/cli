@@ -1,0 +1,16 @@
+id: imf
+label: IMF 宏观数据
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://www.imf.org/external/datamapper/api/v1/NGDPD/{{ query }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+enabled: false
+headers:
+  Referer: https://www.imf.org/external/datamapper/
+notes: "query=国家码；2026-10 实测 403（需 Referer 校准），暂禁用"

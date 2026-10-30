@@ -1,0 +1,19 @@
+id: osv
+label: OSV 开源漏洞
+kind: vertical
+group: explicit
+order: 100
+endpoint: https://api.osv.dev/v1/query
+method: POST
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+json:
+  package:
+    ecosystem: "{{ query_parts.0 }}"
+    name: "{{ query_parts.1 }}"
+paths:
+  items: vulns
+notes: "query=生态 包名（如 npm lodash / pypi requests / maven org.apache:log4j-core）"

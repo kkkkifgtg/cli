@@ -1,0 +1,18 @@
+id: sec_edgar
+label: SEC EDGAR 全文检索
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://efts.sec.gov/LATEST/search-index"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  q: "{{ query }}"
+  forms: "10-K,10-Q,8-K"
+paths:
+  items: hits.hits
+notes: "美股公告全文检索（SEC 要求带联系 UA）"

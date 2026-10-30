@@ -1,0 +1,13 @@
+id: holidays
+label: 各国法定节假日
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://date.nager.at/api/v3/PublicHolidays/{{ query }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+notes: "query=年份/国家码（如 2026/CN）"

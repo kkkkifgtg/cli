@@ -1,0 +1,23 @@
+id: douban
+label: 豆瓣
+kind: platform
+group: explicit
+order: 100
+endpoint: https://www.douban.com/search
+method: GET
+transport: html
+default_limit: 10
+timeout: 25
+browser_render: true
+render_timeout_ms: 45000
+params:
+  q: "{{ query }}"
+response: html
+parser: html_css
+paths:
+  item: "div.result, div.result-op"
+  fields:
+    url: {css: "h3 a", attr: href}
+    title: {css: "h3 a"}
+    snippet: {css: "p.subject-cast, div.content p"}
+notes: "实测直连是 SPA 壳页（15KB 无结果）→ Edge 渲染；渲染后选择器待实测校准"

@@ -58,7 +58,7 @@ def execute_once(spec: EngineSpec, query: str, *, limit: int,
     if spec.transport == "html":
         params = render_template(spec.params, vars) or {}
         params.update(tparams)
-        url = merge_params(spec.endpoint, params)
+        url = merge_params(render_template(spec.endpoint, vars), params)
         status, html = fetch_html(spec, url, allow_browser=allow_browser)
         if status != 200:
             raise EngineError("", f"HTTP {status}", status=status,
@@ -75,7 +75,7 @@ def execute_once(spec: EngineSpec, query: str, *, limit: int,
             body.update(tbody)
         params = render_template(spec.params, vars) or {}
         params.update(tparams)
-        url = merge_params(spec.endpoint, params)
+        url = merge_params(render_template(spec.endpoint, vars), params)
         status, text, _hdrs = http_send(spec, url, json_body=body, key=key)
         if status != 200:
             raise EngineError("", f"HTTP {status}", status=status, body=text[:600])

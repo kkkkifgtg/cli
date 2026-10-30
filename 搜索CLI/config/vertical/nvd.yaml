@@ -1,0 +1,18 @@
+id: nvd
+label: NVD 漏洞库
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://services.nvd.nist.gov/rest/json/cves/2.0"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  keywordSearch: "{{ query }}"
+  resultsPerPage: "{{ limit }}"
+paths:
+  items: vulnerabilities
+notes: "CVE 关键词检索（详情/CVSS）"

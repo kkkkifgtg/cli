@@ -1,0 +1,15 @@
+id: crates
+label: crates.io 包
+kind: vertical
+group: explicit
+order: 100
+endpoint: "https://crates.io/api/v1/crates/{{ query }}"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+paths:
+  items: versions
+notes: "query=精确包名"

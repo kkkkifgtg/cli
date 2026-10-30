@@ -1,0 +1,20 @@
+id: dblp
+label: dblp 计算机文献
+kind: vertical
+group: explicit
+order: 100
+enabled: false   # 2026-10-31 实测返回人机确认页（HTTP 202），禁用
+endpoint: "https://dblp.org/search/publ/api"
+method: GET
+transport: json
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+params:
+  q: "{{ query }}"
+  format: json
+  h: "{{ limit }}"
+paths:
+  items: result.hits.hit
+notes: "计算机科学书目检索"
