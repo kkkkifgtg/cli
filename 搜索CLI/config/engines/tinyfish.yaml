@@ -1,0 +1,29 @@
+id: tinyfish
+label: TinyFish
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: paid
+endpoint: https://api.tinyfish.dev/v1/search
+method: POST
+transport: json
+json:
+  query: "{{ query }}"
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_TINYFISH_KEYS, TINYFISH_API_KEY]
+default_limit: 10
+timeout: 30
+response: json
+parser: json_paths
+paths:
+  items: results
+  url: url
+  title: title
+  snippet: snippet
+time_filter: {kind: none}
+notes: "付费无免费额度 → 显式指定档。"

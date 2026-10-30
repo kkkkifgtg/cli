@@ -1,0 +1,29 @@
+id: perplexity
+label: Perplexity
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: paid
+endpoint: https://api.perplexity.ai/chat/completions
+method: POST
+transport: json
+json:
+  model: sonar
+  messages: [{role: user, content: "{{ query }}"}]
+  search_domain_filter: []
+  return_related_questions: false
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_PERPLEXITY_KEYS, PERPLEXITY_API_KEY]
+default_limit: 10
+timeout: 60
+response: json
+parser: json_paths
+paths:
+  items: citations
+time_filter: {kind: none}
+notes: "付费无免费额度 → 显式指定档。返回带引用的综合回答，citations 是 URL 列表（title/snippet 为空，与其它引擎形态不同）。"

@@ -1,0 +1,29 @@
+id: you
+label: You.com
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: limited
+endpoint: https://ydc-index.io/v1/search
+method: GET
+transport: json
+params:
+  query: "{{ query }}"
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: X-API-Key
+key_scheme: "{key}"
+key_env: [SEARCHCLI_YOU_KEYS, YOUCOM_API_KEY]
+default_limit: 10
+timeout: 30
+response: json
+parser: json_paths
+paths:
+  items: hits
+  url: url
+  title: title
+  snippet: snippets.0
+time_filter: {kind: none}
+notes: "注册赠送限时额度 → 显式指定档。"

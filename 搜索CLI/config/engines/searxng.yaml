@@ -1,0 +1,30 @@
+id: searxng
+label: SearXNG 元搜索
+kind: web
+group: explicit   # 2026-10-31 实测：9 个公共实例本机全部不可达（境外被墙），降为显式档；自部署实例后改回 parallel
+order: 950
+quota_tier: free
+endpoint: https://searx.be/search
+method: GET
+transport: json
+params:
+  q: "{{ query }}"
+  format: json
+  categories: general
+headers:
+  Accept: "application/json"
+default_limit: 20
+timeout: 25
+response: json
+parser: json_paths
+paths:
+  items: results
+  url: url
+  title: title
+  snippet: content
+  published: publishedDate
+time_filter:
+  kind: tier
+  tiers: {day: day, week: week, month: month, year: year}
+  param: time_range
+notes: "公共实例（默认 searx.be）；实例挂了就整体失败，不影响并行组其它引擎。可在 YAML 换实例。"

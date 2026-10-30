@@ -1,0 +1,10 @@
+requests
+PyYAML
+beautifulsoup4
+lxml
+loguru
+webcore
+
+[browser]
+playwright
+ddddocr

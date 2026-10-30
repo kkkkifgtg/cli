@@ -1,0 +1,28 @@
+id: keenable
+label: Keenable
+kind: web
+group: serial
+order: 40
+quota_tier: anonymous
+endpoint: https://api.keenable.ai/mcp
+method: POST
+transport: mcp
+mcp_tool: search_web_pages
+json:
+  query: "{{ query }}"
+browser_ua: true
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: X-API-Key
+key_scheme: "{key}"
+key_env: [SEARCHCLI_KEENABLE_KEYS, KEENABLE_API_KEY]
+default_limit: 10
+timeout: 45
+response: mcp-text
+parser: mcp_text
+time_filter:
+  kind: date_param
+  param: published_after
+  format: "%Y-%m-%d"
+notes: "实测免 key MCP 200（文本块 Title:/URL:/Acquired:/Snippets:）；published_after 精确过滤。"

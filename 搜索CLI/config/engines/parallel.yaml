@@ -1,0 +1,28 @@
+id: parallel
+label: Parallel
+kind: web
+group: serial
+order: 60
+quota_tier: anonymous
+endpoint: https://search.parallel.ai/mcp
+method: POST
+transport: mcp
+mcp_tool: web_search
+json:
+  objective: "{{ query }}"
+  search_queries: ["{{ query }}"]
+  session_id: "{{ session_id }}"
+  model_name: searchcli
+browser_ua: true
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_PARALLEL_KEYS, PARALLEL_API_KEY]
+default_limit: 10
+timeout: 60
+response: mcp-text
+parser: parallel_json
+time_filter: {kind: none}
+notes: "实测免 key MCP 200/45KB（JSON 字符串套在 text 里，二次 json.loads）；REST api.parallel.ai 本机不通；agentic 形态：objective+search_queries+session_id+model_name 缺一不可。"

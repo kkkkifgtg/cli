@@ -1,0 +1,31 @@
+id: jina
+label: Jina AI
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: paid
+endpoint: https://s.jina.ai/
+method: GET
+transport: json
+params: {}
+headers:
+  Accept: application/json
+  X-Query: "{{ query }}"
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_JINA_KEYS, JINA_API_KEY]
+default_limit: 10
+timeout: 60
+response: json
+parser: json_paths
+paths:
+  items: data
+  url: url
+  title: title
+  snippet: description
+time_filter: {kind: none}
+notes: "本机实测 15 秒超时不可达 + 需付费 key → 显式指定档；主业是 URL 转 Markdown，cncrawler extract 已覆盖该用途。"

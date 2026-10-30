@@ -1,0 +1,30 @@
+id: serpbase
+label: SerpBase
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: limited
+endpoint: https://api.serpbase.dev/v1/google
+method: GET
+transport: json
+params:
+  q: "{{ query }}"
+  num: "{{ limit }}"
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: X-API-Key
+key_scheme: "{key}"
+key_env: [SEARCHCLI_SERPBASE_KEYS, SERPBASE_API_KEY]
+default_limit: 10
+timeout: 30
+response: json
+parser: json_paths
+paths:
+  items: results
+  url: url
+  title: title
+  snippet: snippet
+time_filter: {kind: none}
+notes: "Google 结果代理；注册送 100 次限时额度 → 按额度档位规则进显式指定档。"

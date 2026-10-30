@@ -1,0 +1,29 @@
+id: exa
+label: Exa
+kind: web
+group: serial
+order: 20
+quota_tier: anonymous
+endpoint: https://mcp.exa.ai/mcp
+method: POST
+transport: mcp
+mcp_tool: web_search_exa
+json:
+  query: "{{ query }}"
+  numResults: "{{ limit }}"
+browser_ua: true
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_EXA_KEYS, EXA_API_KEY]
+default_limit: 10
+timeout: 45
+response: mcp-text
+parser: mcp_text
+time_filter:
+  kind: date_param
+  param: startPublishedDate
+  format: "%Y-%m-%d"
+notes: "实测免 key MCP 200（SSE 文本 Title:/URL:/Highlights:）；必须浏览器 UA 否则 Cloudflare 403；startPublishedDate 精确时间过滤。"

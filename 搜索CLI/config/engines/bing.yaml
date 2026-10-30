@@ -1,0 +1,28 @@
+id: bing
+label: 必应
+kind: web
+group: parallel
+order: 10
+quota_tier: free
+endpoint: https://www.bing.com/search
+method: GET
+transport: html
+params:
+  q: "{{ query }}"
+  count: "{{ limit }}"
+  mkt: zh-CN
+  setlang: zh-hans
+headers:
+  Accept-Language: "zh-CN,zh;q=0.9"
+default_limit: 20
+timeout: 20
+response: html
+parser: html_css
+paths:
+  item: "li.b_algo"
+  fields:
+    url: {css: "h2 a", attr: href}
+    title: {css: "h2 a"}
+    snippet: {css: ".b_caption p"}
+time_filter: {kind: none}
+notes: "实测直连 200，li.b_algo 约 9-10 条（count=20 是请求上限不是产出保证）；时间过滤无原生参数。"

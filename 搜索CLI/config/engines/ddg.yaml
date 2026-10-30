@@ -1,0 +1,24 @@
+id: ddg
+label: DuckDuckGo
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: free
+endpoint: https://html.duckduckgo.com/html/
+method: GET
+transport: html
+params:
+  q: "{{ query }}"
+default_limit: 20
+timeout: 25
+response: html
+parser: html_css
+paths:
+  item: "div.result, .links_main"
+  fields:
+    url: {css: "a.result__a", attr: href}
+    title: {css: "a.result__a"}
+    snippet: {css: ".result__snippet"}
+time_filter: {kind: none}
+notes: "本机实测 20 秒超时不可达（被墙）——仅显式点名时尝试，不进默认链。"

@@ -1,0 +1,36 @@
+id: tavily
+label: Tavily
+kind: web
+group: serial
+order: 30
+quota_tier: anonymous
+endpoint: https://api.tavily.com/search
+method: POST
+transport: json
+json:
+  query: "{{ query }}"
+  max_results: "{{ limit }}"
+headers:
+  x-tavily-access-mode: keyless
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_TAVILY_KEYS, TAVILY_API_KEY]
+quota_markers: ["usage limit", "exceeds your plan"]
+default_limit: 10
+timeout: 30
+response: json
+parser: json_paths
+paths:
+  items: results
+  url: url
+  title: title
+  snippet: content
+time_filter:
+  kind: date_range
+  after_param: start_date
+  before_param: end_date
+  format: "%Y-%m-%d"
+notes: "实测 keyless 头 200（无 snippet 字段，摘要取 content）；432=额度耗尽（实测 5 把 key 里 4 把已超额，自动轮换）；start_date/end_date 精确过滤。"

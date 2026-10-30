@@ -1,0 +1,22 @@
+id: so360
+label: 360 搜索
+kind: web
+group: parallel
+order: 30
+quota_tier: free
+endpoint: https://www.so.com/s
+method: GET
+transport: html
+params:
+  q: "{{ query }}"
+headers:
+  Accept-Language: "zh-CN,zh;q=0.9"
+browser_render: true
+shell_markers: ["访问异常"]
+render_timeout_ms: 45000
+default_limit: 20
+timeout: 20
+response: html
+parser: so360
+time_filter: {kind: none}
+notes: "实测直连被反爬（访问异常+验证码），Edge 渲染 200/418KB；data-pcurl 直给真实 URL，零额外请求。"

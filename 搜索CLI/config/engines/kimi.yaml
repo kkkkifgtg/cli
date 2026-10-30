@@ -1,0 +1,31 @@
+id: kimi
+label: Kimi 联网搜索
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: paid
+endpoint: https://api.moonshot.cn/v1/chat/completions
+method: POST
+transport: json
+json:
+  model: moonshot-v1-8k
+  messages: [{role: user, content: "{{ query }}"}]
+  tools: [{type: builtin_function, function: {name: web_search}}]
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_KIMI_KEYS, MOONSHOT_API_KEY]
+default_limit: 10
+timeout: 90
+response: json
+parser: json_paths
+paths:
+  items: choices.0.message.search_results
+  url: url
+  title: title
+  snippet: snippet
+time_filter: {kind: none}
+notes: "完全无免费额度（约 ￥0.01/次）→ 按规则直接显式指定档。中文长文质量好，当质量升级档用。"

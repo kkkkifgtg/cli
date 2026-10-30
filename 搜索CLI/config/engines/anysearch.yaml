@@ -1,0 +1,32 @@
+id: anysearch
+label: AnySearch
+kind: web
+group: serial
+order: 10
+quota_tier: anonymous
+endpoint: https://api.anysearch.com/v1/search
+method: POST
+transport: json
+json:
+  query: "{{ query }}"
+  max_results: "{{ limit }}"
+headers:
+  Accept: "application/json"
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_ANYSEARCH_KEYS, ANYSEARCH_API_KEY]
+quota_markers: ["rate limit", "daily limit", "1000 requests"]
+default_limit: 10
+timeout: 25
+response: json
+parser: json_paths
+paths:
+  items: data.results
+  url: url
+  title: title
+  snippet: snippet|content
+time_filter: {kind: none}
+notes: "实测免 key POST 200；官方口径每日 1000 次/IP（重置额度）；4 把 key 在 .secrets，额度耗尽先引擎内轮换。"

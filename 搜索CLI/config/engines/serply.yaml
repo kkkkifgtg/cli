@@ -1,0 +1,32 @@
+id: serply
+label: Serply
+kind: web
+group: explicit
+order: 900
+enabled: true
+quota_tier: limited
+endpoint: https://api.serply.io/v1/search/
+method: GET
+transport: json
+params:
+  q: "{{ query }}"
+  num: "{{ limit }}"
+headers:
+  X-Proxy-Location: CN
+requires_key: true
+anonymous_ok: false
+key_in: header
+key_name: X-Api-Key
+key_scheme: "{key}"
+key_env: [SEARCHCLI_SERPLY_KEYS, SERPLY_API_KEY]
+default_limit: 10
+timeout: 30
+response: json
+parser: json_paths
+paths:
+  items: results
+  url: link
+  title: title
+  snippet: description
+time_filter: {kind: none}
+notes: "30 天 2500 次赠送额度属限时额度 → 显式指定档（已按用户裁决修正）。"

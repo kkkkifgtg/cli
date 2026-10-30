@@ -1,0 +1,29 @@
+id: firecrawl
+label: Firecrawl
+kind: web
+group: serial
+order: 50
+quota_tier: anonymous
+endpoint: https://api.firecrawl.dev/v2/search
+method: POST
+transport: json
+json:
+  query: "{{ query }}"
+  limit: "{{ limit }}"
+requires_key: false
+anonymous_ok: true
+key_in: header
+key_name: Authorization
+key_scheme: "Bearer {key}"
+key_env: [SEARCHCLI_FIRECRAWL_KEYS, FIRECRAWL_API_KEY]
+default_limit: 10
+timeout: 45
+response: json
+parser: json_paths
+paths:
+  items: data
+  url: url
+  title: title
+  snippet: description
+time_filter: {kind: none}
+notes: "实测端点可达但响应约 10 秒 → timeout 45 且排末位；keyless 档按出口 IP 判定，VPN 出口会被 403。"
