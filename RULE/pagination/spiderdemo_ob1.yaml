@@ -1,0 +1,16 @@
+# 展开：页码进路径，签名与时间戳由 sign 规则注入查询串
+site: spiderdemo-ob1
+rules:
+  - id: 全部页码·T2
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    template: "https://www.spiderdemo.cn/ob/api/ob_challenge1/page/{{ vars.page }}/?challenge_type=ob_challenge1"
+    var: page
+    start: 1
+    step: 1
+    total_from:
+      url: "https://www.spiderdemo.cn/ob/api/ob_challenge1/page/1/?challenge_type=ob_challenge1"
+      json: total_pages
+      vars: {page: 1}
+    max: 200
+    referer: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"

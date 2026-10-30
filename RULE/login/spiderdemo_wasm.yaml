@@ -1,0 +1,16 @@
+# T4 WASM 挑战：会话引导。凭据只来自环境变量，规则文件里不落任何明文。
+site: spiderdemo-wasm
+rules:
+  - id: 靶场登录·WASM
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    order: 0
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}
+    store: login

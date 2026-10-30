@@ -1,0 +1,12 @@
+# 请求塑形：本题考点。页面里翻页走 jQuery $.ajax(dataType:"json")，
+# 该库必然带上下面这组头；非浏览器客户端缺了它们就会被"请求头检测"挡下。
+site: spiderdemo-t1
+rules:
+  - id: 接口请求头
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "/sec1/api/challenge/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://www.spiderdemo.cn/sec1/header_check/"
+      Origin: "https://www.spiderdemo.cn"

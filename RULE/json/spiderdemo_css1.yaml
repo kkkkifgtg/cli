@@ -1,0 +1,30 @@
+# 取值：每页 10 条，字段名其实叫 display_html 而不是数字——
+# 反爬只发生在**展示层**：真实字符顺序被 CSS 变量 calc() 造的水平位移打乱，
+# 字符真正所属的槽位 = 文档序 + round(offset / 15px)（等宽字体，一个字符 15px）。
+# 还原算法作为数据脚本放 RULE/_vendor/spiderdemo-css1/css_offset.js。
+site: spiderdemo-css1
+rules:
+  - id: 本页原始展示块
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/CSS1_challenge/page/"}
+    as: raw_html
+    path: "page_data[*].display_html"
+    default: []
+  - id: 还原后的数字
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/CSS1_challenge/page/"}
+    as: page_numbers
+    path: "agg"
+    default: []
+  - id: 页码回显
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/CSS1_challenge/page/"}
+    as: current_page
+    path: current_page
+    cast: int
+  - id: 服务端总页数
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/CSS1_challenge/page/"}
+    as: total_pages
+    path: total_pages
+    cast: int

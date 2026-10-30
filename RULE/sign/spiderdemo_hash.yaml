@@ -1,0 +1,70 @@
+# 三题的签名/加密全部在站点 JS（/static/js/obfuscation/*.js）里算，
+# 算法本身是数据脚本 RULE/_vendor/spiderdemo/auth_sig.js（内联站点同款上游库），
+# 代码层只提供通用的"外部算法签名"能力。时间戳与签名必须同源：用 bind 固定一次求值。
+#
+# 证据（页面 interceptor 原文）：
+#   hash      : s=${page}_${ct}_${t}; X-Request-Token=HmacSHA256(s,'spiderdemo_hmac_secret_2025')
+#               X-Verify-Code=MD5(s+'spiderdemo_md5_salt_2025'); query sign=SHA256(s+salt) code=sha3(s+salt)
+#   symmetry  : X-Aes-Token=AES-CTR(s,'1234567890123456',iv='abcdefghijklmnop')
+#               X-Des-Token=DES-CBC(s,'6f726c64',iv='01234567')
+#               query aes_sign=AES-OFB(s,'12345678901234567890123456789012') des_sign=DES-CBC(s+'_param')
+#   fsymmetry : X-Auth-Key=RSA公钥加密(s) X-Signature=RSA私钥签名(s,SHA256)
+#               query data=RSA(s+'_param') verify=HmacSHA256(s,'dsa_secret_key_2025')
+site: spiderdemo-hash
+rules:
+  - id: 摘要算法签名
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/hash_challenge/page/",
+           query: {challenge_type: "hash_challenge"}}
+    order: 0
+    backend: local
+    script: "_vendor/spiderdemo/auth_sig.js"
+    function: spiderdemo_hash_page
+    bind: {ts: "{{ tsms }}"}
+    args: ["{{ vars.page }}", "{{ query.challenge_type }}", "{{ bind.ts }}"]
+    as: h
+    set_headers:
+      X-Request-Token: "{{ sign.h.hmac }}"
+      X-Verify-Code: "{{ sign.h.md5 }}"
+    set_query:
+      sign: "{{ sign.h.sha256 }}"
+      code: "{{ sign.h.sha3 }}"
+      t: "{{ bind.ts }}"
+
+  - id: 对称加密签名
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/symmetry_challenge/page/",
+           query: {challenge_type: "symmetry_challenge"}}
+    order: 0
+    backend: local
+    script: "_vendor/spiderdemo/auth_sig.js"
+    function: spiderdemo_sym_page
+    bind: {ts: "{{ tsms }}"}
+    args: ["{{ vars.page }}", "{{ query.challenge_type }}", "{{ bind.ts }}"]
+    as: s
+    set_headers:
+      X-Aes-Token: "{{ sign.s.aesToken }}"
+      X-Des-Token: "{{ sign.s.desToken }}"
+    set_query:
+      aes_sign: "{{ sign.s.aesSign }}"
+      des_sign: "{{ sign.s.desSign }}"
+      t: "{{ bind.ts }}"
+
+  - id: 非对称加密签名
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/fsymmetry_challenge/page/",
+           query: {challenge_type: "fsymmetry_challenge"}}
+    order: 0
+    backend: local
+    script: "_vendor/spiderdemo/auth_sig.js"
+    function: spiderdemo_fsym_page2
+    bind: {ts: "{{ tsms }}"}
+    args: ["{{ vars.page }}", "{{ query.challenge_type }}", "{{ bind.ts }}"]
+    as: f
+    set_headers:
+      X-Auth-Key: "{{ sign.f.authKey }}"
+      X-Signature: "{{ sign.f.signature }}"
+    set_query:
+      data: "{{ sign.f.data }}"
+      verify: "{{ sign.f.verify }}"
+      t: "{{ bind.ts }}"

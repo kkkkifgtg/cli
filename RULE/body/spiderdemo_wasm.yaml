@@ -1,0 +1,13 @@
+# 本题考点：翻页参数由页面内 WASM 模块（encrypt_simple + get_timestamp）生成，
+# 且这些函数共用一块 wasm 内存，外部逐个调用会导致 "memory access out of bounds"。
+# 实测唯一稳定路径：让**页面自己的 apiGetPageData** 发请求（它内部按正确顺序算签名并附带校验头）。
+site: spiderdemo-wasm
+rules:
+  - id: 翻页走页面自身函数·WASM
+    type: body
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    order: 20
+    engine: page
+    page: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"
+    function: apiGetPageData
+    args: ["{{ vars.page }}", "wasm_challenge"]

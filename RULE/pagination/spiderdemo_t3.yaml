@@ -1,0 +1,12 @@
+# 展开 100 页；总数取自 init 的 protobuf 响应（total_pages）
+site: spiderdemo-t3
+rules:
+  - id: 全部页码·T3
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    template: "https://www.spiderdemo.cn/authentication/api/protobuf_challenge/page/{{ vars.page }}/"
+    var: page
+    start: 1
+    step: 1
+    count: 100
+    referer: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"

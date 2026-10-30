@@ -1,0 +1,15 @@
+site: spiderdemo-ob1
+rules:
+  - id: 提交总和·T2
+    type: submit
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    url: "https://www.spiderdemo.cn/ob/api/challenge/submit/"
+    method: POST
+    kind: api
+    allow: true
+    headers:
+      Referer: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"
+      Origin: "https://www.spiderdemo.cn"
+    json: {challenge_type: "ob_challenge1", answer: "{{ agg.total }}"}
+    expect: {json: is_correct, equals: true}
+    store: answer

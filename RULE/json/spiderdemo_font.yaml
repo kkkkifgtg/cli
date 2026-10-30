@@ -1,0 +1,29 @@
+# 取值：page_data 已是"页面真正显示的数字"（由 body 规则在页面内解完字体后返回），
+# 这里只需按普通 JSON 取数并数字化。encoded_page_data 一并留下，便于事后核对解密过程。
+site: spiderdemo-font
+rules:
+  - id: 本页数字·字体
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    as: page_numbers
+    path: page_data
+    cast: int
+    default: []
+  - id: 本页编码原串·字体
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    as: encoded_page_numbers
+    path: encoded_page_data
+    default: []
+  - id: 页码回显·字体
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    as: current_page
+    path: current_page
+    cast: int
+  - id: 服务端总页数·字体
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    as: total_pages
+    path: total_pages
+    cast: int

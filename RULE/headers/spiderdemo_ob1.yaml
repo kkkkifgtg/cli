@@ -1,0 +1,11 @@
+# 与 T1 同样补齐 jQuery $.ajax 必然携带的请求头形状
+site: spiderdemo-ob1
+rules:
+  - id: 接口请求头·T2
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "/ob/api/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"
+      Origin: "https://www.spiderdemo.cn"

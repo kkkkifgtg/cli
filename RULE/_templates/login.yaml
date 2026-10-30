@@ -1,0 +1,15 @@
+# 会话引导样板（示例域名，不与任何真实站点相关）
+site: example
+rules:
+  - id: 示例登录
+    type: login
+    when: {domains: [example.org]}
+    order: 0
+    url: "https://example.org/api/auth/login"
+    method: POST
+    kind: api
+    headers: {Origin: "https://example.org", Referer: "https://example.org/"}
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}   # 也可用 success: {regex: "..."} 判 HTML
+    cookie_required: sessionid               # 要求响应必须带下这个 Cookie
+    store: auth                              # 响应并入 ctx.session（模板里用 session.xxx 引用）

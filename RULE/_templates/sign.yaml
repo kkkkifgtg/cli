@@ -1,0 +1,15 @@
+# 外部算法签名样板：签名逻辑作为数据脚本存在 RULE/_vendor/ 下，代码只提供通用调度
+site: example
+rules:
+  - id: 示例签名
+    type: sign
+    when: {domains: [example.org], path: "^/api/record/"}
+    script: "_vendor/example/record_sign.js"   # 相对 RULE/ 解析；需含全局函数 function
+    function: sign
+    bind: {ts: "{{ tsms }}"}                   # 一次求值，算法入参与请求参数共用同一个 ts
+    args: ["{{ bind.ts }}{{ vars.page }}"]      # 模板求值 → JSON 数组传给 JS
+    as: value                                   # 结果命名，供 {{ sign.value }} 引用
+    set_query: {ts: "{{ bind.ts }}", sig: "{{ sign.value }}"}
+    # set_headers: {X-Sign: "{{ sign.value }}"}
+    # set_cookies: {sig: "{{ sign.value }}"}
+    timeout: 30                                 # 单次算法调用超时秒数

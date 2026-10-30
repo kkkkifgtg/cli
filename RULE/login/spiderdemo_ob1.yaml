@@ -1,0 +1,15 @@
+# T2「加混淆」题目：账号密码仍只走环境变量；本题与 T1 各持一份规则，用 --site 单独启停
+site: spiderdemo-ob1
+rules:
+  - id: 靶场登录·T2
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    order: 0
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}

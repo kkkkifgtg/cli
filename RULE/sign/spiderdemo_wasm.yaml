@@ -1,0 +1,31 @@
+# 本题考点：翻页接口要求 wasm_auth = encrypt_simple("<challenge_type>_page_<page>", <秒级时间戳>)。
+# encrypt_simple / get_timestamp 由 wasm-bindgen 从 /static/pkg/wasm_anti_bg.wasm 导出，
+# 服务端同时校验 X-WASM-Timestamp、X-WASM-Page，且 wasm_auth 必须由同一 (page, ts) 算出。
+#
+# 后端选择：browser。实测该挑战页在 domcontentloaded 后约 5s 会被页面里的广告脚本
+# 导航到第三方站点（1024proxy.com），执行上下文随之销毁；引擎虽有 _eval_with_reload 重建，
+# 但重建后 wasm 尚未就绪，100 页循环里极易取到 "no such function"。因此把**同一份官方
+# wasm 二进制**（48KB，内联 base64）与官方 ABI 胶水作为数据脚本放进 _vendor/，在 Node
+# 沙箱里本地实例化——已 A/B 验证输出与页面 window.encrypt_simple 逐字节一致
+# （page_1/ts=1792823669 → 39d6129e…68e7f）。
+site: spiderdemo-wasm
+enabled: false   # 改走 page 引擎：签名由页面自身逻辑完成，不再外部复刻
+rules:
+  - id: WASM 签名·WASM
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    order: 0
+    backend: local
+    script: "_vendor/spiderdemo-wasm/encrypt_simple.js"
+    function: encrypt_simple
+    bind: {ts: "{{ ts | str }}"}
+    args:
+      - "wasm_challenge_page_{{ vars.page }}"
+      - "{{ bind.ts }}"
+    as: auth
+    set_query:
+      wasm_auth: "{{ sign.auth }}"
+    set_headers:
+      X-WASM-Timestamp: "{{ bind.ts }}"
+      X-WASM-Page: "{{ vars.page | str }}"
+    timeout: 40

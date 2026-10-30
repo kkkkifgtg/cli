@@ -1,0 +1,13 @@
+# 会话预热样板：很多站点要先"初始化"一次，服务端才认后续请求
+site: example
+rules:
+  - id: 示例初始化
+    type: bootstrap
+    when: {domains: [example.org]}
+    order: 10                                # 排在 login 之后
+    url: "https://example.org/api/task/init/?type=demo"
+    method: GET
+    kind: api
+    referer: "https://example.org/task/demo"
+    expect: {json: success, equals: true}
+    store: init                              # 响应存进 ctx.boot.init，并可 session.xxx 引用

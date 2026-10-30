@@ -1,0 +1,14 @@
+# T3 protobuf 题目：登录引导（凭据仍只走环境变量）
+site: spiderdemo-t3
+rules:
+  - id: 靶场登录·T3
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}

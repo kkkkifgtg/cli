@@ -1,0 +1,15 @@
+# 聚合：跨 100 页求和
+site: spiderdemo-t1
+rules:
+  - id: 全体求和
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/sec1/header_check/"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 采齐页数
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/sec1/header_check/"}
+    as: pages_done
+    of: current_page
+    op: count

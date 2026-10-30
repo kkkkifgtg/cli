@@ -1,0 +1,12 @@
+# 请求塑形：页面翻页走 jQuery $.ajax(dataType:"json")，这组头是它的固定产物；
+# 少了它们纯客户端请求会被请求头检测挡下（本题实际主要看登录态与会话）。
+site: spiderdemo-font
+rules:
+  - id: 接口请求头·字体
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"
+      Origin: "https://www.spiderdemo.cn"

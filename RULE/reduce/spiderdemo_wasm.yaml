@@ -1,0 +1,21 @@
+# 聚合：跨 100 页求和
+site: spiderdemo-wasm
+rules:
+  - id: 全体求和·WASM
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 采齐页数·WASM
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    as: pages_done
+    of: current_page
+    op: count
+  - id: 去重页数·WASM
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    as: pages_unique
+    of: current_page
+    op: unique_count

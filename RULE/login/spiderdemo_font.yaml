@@ -1,0 +1,18 @@
+# 会话引导：接口在未登录时一律 401（"请先登录才能参与挑战"），必须先建立会话。
+# 凭据只从环境变量取，规则文件里不落任何账号密码。
+site: spiderdemo-font
+rules:
+  - id: 靶场登录·字体
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    order: 0
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"
+      Content-Type: "application/json"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}
+    store: login

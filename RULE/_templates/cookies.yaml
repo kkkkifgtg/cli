@@ -1,0 +1,10 @@
+# Cookie 塑形样板：站点用前端自写的“门禁 Cookie”时，在这里按它的格式补（值可由模板算）
+site: example
+rules:
+  - id: 示例门禁 Cookie
+    type: cookies
+    when: {domains: [example.org]}
+    set:
+      gate: "{{ env:FLOW_GATE }}"                      # 直接取环境变量
+      stamp: "{{ md5(env:FLOW_USER) | slice:0:8 }}"    # 或按站点格式算出来
+      joined: "{{ agg.total }}"                        # 也可以引用聚合结果

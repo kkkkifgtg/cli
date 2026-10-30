@@ -1,0 +1,14 @@
+# 条目展开：总页数由题目固定为 100（页面文案与接口 total_pages 同值），
+# 不额外发探测请求，避免重复 init 干扰服务端的题目登记。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战全部页
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    template: "https://www.spiderdemo.cn/authentication/api/{{ query.challenge_type }}/page/{{ vars.page }}/?challenge_type={{ query.challenge_type }}"
+    var: page
+    start: 1
+    step: 1
+    count: 100
+    max: 200
+    referer: "https://www.spiderdemo.cn/authentication/{{ query.challenge_type }}/"

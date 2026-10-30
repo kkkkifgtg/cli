@@ -1,0 +1,11 @@
+# 请求塑形：页面翻页走 jQuery $.ajax(dataType:'json')，它必然会加下面这组头
+site: spiderdemo-css1
+rules:
+  - id: 接口请求头
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://www.spiderdemo.cn/css_anti/CSS1_challenge/"
+      Origin: "https://www.spiderdemo.cn"

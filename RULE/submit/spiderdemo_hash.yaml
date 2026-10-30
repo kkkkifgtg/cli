@@ -1,0 +1,16 @@
+# 写回：提交答案。双闸门——规则 allow: true + 命令行 --allow-write 才会真的发出去。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战提交总和
+    type: submit
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    url: "https://www.spiderdemo.cn/authentication/api/{{ query.challenge_type }}/submit/"
+    method: POST
+    kind: api
+    allow: true
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/authentication/{{ query.challenge_type }}/"
+    json: {challenge_type: "{{ query.challenge_type }}", answer: "{{ agg.total }}"}
+    expect: {json: is_correct, equals: true}
+    store: answer

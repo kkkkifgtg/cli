@@ -1,0 +1,27 @@
+# 聚合：跨 100 页求和
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战全体求和
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 认证挑战采齐页数
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    as: pages_done
+    of: current_page
+    op: count
+  - id: 签名通过页数
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    as: sig_pages
+    of: sig_ok
+    op: count
+  - id: 加密通过页数
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    as: enc_pages
+    of: enc_ok
+    op: count

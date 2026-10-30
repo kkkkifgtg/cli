@@ -1,0 +1,17 @@
+# 写回：提交总和。双闸门——规则 allow: true + 命令行 --allow-write 才会真的发出去。
+# 载荷形状按页面 submitAnswer 实测：POST /sec1/api/challenge/submit/ {"challenge_type","answer"}，answer 为数字。
+site: spiderdemo-wasm
+rules:
+  - id: 提交总和·WASM
+    type: submit
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    url: "https://www.spiderdemo.cn/sec1/api/challenge/submit/"
+    method: POST
+    kind: api
+    allow: true
+    headers:
+      Referer: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"
+      Origin: "https://www.spiderdemo.cn"
+    json: {challenge_type: "wasm_challenge", answer: "{{ agg.total }}"}
+    expect: {json: is_correct, equals: true}
+    store: answer

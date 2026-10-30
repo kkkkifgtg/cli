@@ -1,0 +1,14 @@
+# 页面加载时前端就调用 challenge/init 登记本会话的题目与页序；
+# 不 init 直接翻页会拿到 404「请先初始化」。
+site: spiderdemo-wasm
+rules:
+  - id: 挑战初始化·WASM
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    order: 10
+    url: "https://www.spiderdemo.cn/sec1/api/challenge/init/?challenge_type=wasm_challenge"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"
+    expect: {json: success, equals: true}
+    store: init

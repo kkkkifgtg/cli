@@ -1,0 +1,13 @@
+# 本题初始化也走 protobuf 通道（GET 返回二进制）
+site: spiderdemo-t3
+rules:
+  - id: 挑战初始化·T3
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    order: 10
+    url: "https://www.spiderdemo.cn/authentication/api/protobuf_challenge/init/?challenge_type=protobuf_challenge"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+    response_proto: {schema: "_vendor/spiderdemo/challenge.proto", message: ChallengeResponse}
+    store: init

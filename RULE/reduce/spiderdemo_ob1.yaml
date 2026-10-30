@@ -1,0 +1,14 @@
+site: spiderdemo-ob1
+rules:
+  - id: 全体求和·T2
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 采齐页数·T2
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    as: pages_done
+    of: current_page
+    op: count

@@ -1,0 +1,11 @@
+# 跨条目聚合样板
+site: example
+rules:
+  - id: 示例求和
+    type: reduce
+    when: {domains: [example.org]}
+    as: total
+    of: numbers
+    op: sum          # sum|count|avg|min|max|product|join|first|last|unique_count
+    # round: 2
+    # cast: int

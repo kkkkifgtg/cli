@@ -1,0 +1,15 @@
+# 真 protobuf 二进制路径（直连场景）保留为参考；
+# 本题实际走 page 引擎，响应是 JSON，取值见 RULE/json/spiderdemo_t3.yaml。
+# 如将来改为直连取二进制，把下面规则的 enabled 打开即可。
+site: spiderdemo-t3
+enabled: false
+rules:
+  - id: 本页数字·T3·proto
+    type: proto
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/protobuf_challenge/page/"}
+    as: page_numbers_proto
+    schema: "_vendor/spiderdemo/challenge.proto"
+    message: ChallengeResponse
+    path: "numbers[*].value"
+    cast: int
+    default: []

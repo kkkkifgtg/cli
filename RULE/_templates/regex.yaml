@@ -1,0 +1,12 @@
+# 正则取值样板（HTML/纯文本里定位数字、token、时间）
+site: example
+rules:
+  - id: 示例正则
+    type: regex
+    when: {domains: [example.org], path: "^/task/"}
+    as: seed
+    pattern: 'window\.SEED\s*=\s*"(\d+)"'
+    group: 1                 # 命名组写字符串名，如 group: amount
+    multi: false
+    cast: int
+    flags: [s]

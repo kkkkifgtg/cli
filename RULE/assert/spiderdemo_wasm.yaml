@@ -1,0 +1,16 @@
+# 断言：接口自称成功、每页恰好 10 个数字，否则该页不计入求和（缺页绝不给"看似成功"的结果）
+site: spiderdemo-wasm
+rules:
+  - id: 每页必须完整·WASM
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    fields: [page_numbers]
+    count_of: page_numbers
+    eq: 10
+    json: success
+    equals: true
+  - id: 页码不得超界·WASM
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    json: total_pages
+    equals: 100

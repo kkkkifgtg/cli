@@ -1,0 +1,9 @@
+# 查询参数塑形样板
+site: example
+rules:
+  - id: 示例补参
+    type: query
+    when: {domains: [example.org], path: "^/api/"}
+    set:
+      _t: "{{ ts }}"                          # 时间戳防缓存
+      trace: "{{ vars.page }}"                # 循环变量也能进参数

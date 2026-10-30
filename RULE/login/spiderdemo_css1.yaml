@@ -1,0 +1,16 @@
+# 会话引导：先拿到靶场的登录态，后续 init / page / submit 全部依赖这份会话 Cookie
+site: spiderdemo-css1
+rules:
+  - id: 靶场登录
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/css_anti/CSS1_challenge/"}
+    order: 0
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/css_anti/CSS1_challenge/"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}
+    store: login

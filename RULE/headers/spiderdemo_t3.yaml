@@ -1,0 +1,11 @@
+# 本题是 POST + application/x-protobuf，缺这条头服务端会直接拒
+site: spiderdemo-t3
+rules:
+  - id: 接口请求头·T3
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/protobuf_challenge/page/"}
+    set:
+      Content-Type: "application/x-protobuf"
+      X-Requested-With: "XMLHttpRequest"
+      Referer: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+      Origin: "https://www.spiderdemo.cn"

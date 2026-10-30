@@ -1,0 +1,10 @@
+site: spiderdemo-ob1
+rules:
+  - id: 每页必须完整·T2
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "^/ob/api/ob_challenge1/page/"}
+    fields: [page_numbers]
+    count_of: page_numbers
+    eq: 10
+    json: success
+    equals: true

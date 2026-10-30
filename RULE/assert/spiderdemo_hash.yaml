@@ -1,0 +1,13 @@
+# 断言：接口自称成功且本页恰好 10 个数字，否则该页不计入求和。
+# 三题里 hash 回 signature_verified、另两题回 encryption_verified，两者都不强求
+# （缺省 false 会让加密题被误判），只校验 success 与数字个数。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战每页完整
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    fields: [page_numbers]
+    count_of: page_numbers
+    eq: 10
+    json: success
+    equals: true

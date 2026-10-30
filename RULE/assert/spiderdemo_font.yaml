@@ -1,0 +1,10 @@
+# 断言：一页必须整整齐齐 10 个数字，缺页/少数字一律跳过该页，
+# 绝不让缺页静默污染求和（求和少一页会给出"看起来成功"的错误答案）。
+site: spiderdemo-font
+rules:
+  - id: 每页必须完整·字体
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    fields: [page_numbers]
+    count_of: page_numbers
+    eq: 10

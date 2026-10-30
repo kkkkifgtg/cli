@@ -1,0 +1,14 @@
+# 条目展开：100 页，页码进路径。总页数取自 init 接口回显（init 响应里是 total_pages=100），
+# 不采信页面静态文案。
+site: spiderdemo-wasm
+rules:
+  - id: 全部页码·WASM
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/sec1/wasm_challenge"}
+    template: "https://www.spiderdemo.cn/sec1/api/wasm_challenge/page/{{ vars.page }}/?challenge_type=wasm_challenge"
+    var: page
+    start: 1
+    step: 1
+    count: 100
+    max: 200
+    referer: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"

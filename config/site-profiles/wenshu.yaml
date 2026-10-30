@@ -1,0 +1,112 @@
+# 裁判文书网 站点档案（config/site-profiles/<slug>.yaml）
+#
+# 本文件是"站点知识"的**唯一**去处：cncrawler/ 下不得出现任何站点字面量。
+# 结构全部由 2026-10-24 的实测侦察得出，未验证的字段一律不收，宁缺勿猜。
+#
+# 侦察记录（实测）：
+#   · 站点形态：jQuery + lawyeeui 服务端渲染（非纯 SPA），首页/列表页直连可取 HTML
+#   · 唯一数据接口：POST /website/parse/rest.q4w
+#       请求体：cfg=<全限定 DTO>@<方法> + siteEnCode + wh/ww/cs（视口垫片）
+#              + __RequestVerificationToken（页面隐藏域）
+#   · 登录在另一域（统一账号）：本站 /tongyiLogin/authorize → iframe account.court.gov.cn/app
+#       密码经 JSEncrypt + 固定 RSA 公钥加密后 POST /api/login
+#       登录成功后回跳 redirect_uri=https://wenshu.court.gov.cn/CallBackController/authorizeCallBack
+#   · 验证码：天爱 WORD_IMAGE_CLICK（点选）
+#       出题 POST /api/captcha/tianai/gen  （body: appDomain=<域名>）
+#       校验 POST /api/captcha/tianai/check（JSON：id + data.{bgImageWidth,...trackList}）
+#       成功返回 data.token → 写入 input[name=cert]
+#       实测要点：trackList 坐标必须用**显示尺寸**（300x180），传原图 600x360 坐标会被判
+#       "基础校验失败"；坐标需在 iframe 内点击，主页面鼠标坐标要加 iframe 偏移
+#   · 检索必须登录：未登录调 queryDoc 实测返回 {"code":9,"description":"没有权限访问该接口"}
+#   · 检索字段码（wenshulist1.js 字典）：s1 案件名称 / s2 法院名称 / s5 文书ID / s7 案号 /
+#       s8 案件类型 / s21 全文 / s31 裁判日期 / s45 关键字 / s48 上网时间 / s33~s35 法院省市区
+
+slug: wenshu
+name: 裁判文书网
+
+# 凭据文件（相对仓库根）。代码只从该文件读取，不打印、不入库、不进异常信息。
+credentials: .secrets/wenshu.json
+
+login:
+  entry: "https://wenshu.court.gov.cn/website/wenshu/181010CARHS5BS3C/index.html?open=login"
+  # 表单在跨域 iframe（account.court.gov.cn/app）里，按选择器找到并填写
+  form_selectors:
+    - "input[name=username]"
+  # 站点默认可能停在扫码页签，先切到"密码"页签再等表单
+  tab_selectors:
+    - ".login-type-item.commLogin"
+  # {表单选择器: 凭据字段名}
+  fields:
+    "input[name=username]": account
+    "input[name=password]": password
+  submit_selectors:
+    - "span[data-action=login-submit]"
+    - "button[data-action=login-submit]"
+  frame_timeout_s: 45
+  after_submit_ms: 2500
+  # 登录成功判据：离开登录入口 URL 且拿到站点会话 Cookie
+  success:
+    # 精确探针：未登录时 currentUser 返回 userId=anonymousUser / role=anonymous
+    probe_js: |
+      (async () => {
+        try {
+          const fd = new FormData();
+          fd.append('cfg', 'com.lawyee.wbsttools.web.parse.dto.AppUserDTO@currentUser');
+          const r = await fetch('/website/parse/rest.q4w', {method:'POST', body:fd, credentials:'include'});
+          const j = await r.json();
+          const u = (j && j.result) || {};
+          const anon = String(u.userId || '') === 'anonymousUser' || String(u.role || '') === 'anonymous';
+          return !anon && !!u.userId;
+        } catch(e) { return false; }
+      })()
+    # 兜底：URL 已跳到回调页
+    url_regex: "wenshu\\.court\\.gov\\.cn/CallBackController"
+    timeout_s: 60
+  # 已验证的登录态复用窗口（秒）；超过则强制重登
+  reuse_seconds: 1800
+
+  captcha:
+    type: WORD_IMAGE_CLICK
+    template_count: 4
+    gen_url: "https://account.court.gov.cn/api/captcha/tianai/gen"
+    check_url: "https://account.court.gov.cn/api/captcha/tianai/check"
+    # 点选完成后页面上的确认按钮
+    confirm_selectors:
+      - ".click-confirm-btn"
+    # 实测结论：模板字是标准印刷体、背景字是艺术体，同字不同字体导致
+    # OCR 与形状相似度都不可靠（10 次实测 0 次通过）。自动识别保留为"尽力而为"，
+    # 失败时必须明确报"需要人工过验证码"，不得静默降级。
+    auto_note: "自动识别成功率实测为 0/10，默认走 --manual 人工过码一次"
+
+search:
+  entry: "https://wenshu.court.gov.cn/website/wenshu/181217BMTKHNT2W0/index.html"
+  url: "/website/parse/rest.q4w"
+  # 令牌从页面隐藏域取，随请求体一起提交
+  token_selector: "input[name=__RequestVerificationToken]"
+  headers:
+    X-Requested-With: "XMLHttpRequest"
+    Referer: "https://wenshu.court.gov.cn/website/wenshu/181217BMTKHNT2W0/index.html"
+  # 固定部分；keyword / pageNum / pageSize 由代码按下面的字段名注入
+  body:
+    cfg: "com.lawyee.judge.dc.parse.dto.SearchDataDsoDTO@queryDoc"
+    pageNum: "1"
+    pageSize: "20"
+    wh: "900"
+    ww: "1366"
+    cs: "0"
+  keyword_field: s21
+  page_size_field: pageSize
+  page_num_field: pageNum
+  # 结果数组在响应里的位置：**未经真实响应确认**（登录后才能验证）
+  result_path: ["result", "data", "queryDoc"]
+  total_path: ["result", "data", "totalCount"]
+
+doc:
+  # 详情接口与字段映射**尚未实测确认**：先按"按 docId 打开详情页再取正文"的保守路径。
+  # 侦察待办：抓到一次真实 queryDoc 响应后，把 doc 段换成实测的接口 + 字段路径。
+  id_from_url: "[?&]docId=([^&]+)"
+  url_template: "https://wenshu.court.gov.cn/website/wenshu/181217BMTKHNT2W0/index.html?docId={id}"
+  entry: "https://wenshu.court.gov.cn/website/wenshu/181217BMTKHNT2W0/index.html"
+  body:
+    cfg: "com.lawyee.judge.dc.parse.dto.SearchDataDsoDTO@docDetail"
+    docId: "{id}"

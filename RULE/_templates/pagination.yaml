@@ -1,0 +1,14 @@
+# 序号展开样板
+site: example
+rules:
+  - id: 示例翻页
+    type: pagination
+    when: {domains: [example.org]}
+    template: "https://example.org/api/records/{{ vars.page }}/?type=demo"
+    var: page
+    start: 1
+    step: 1
+    total_from: {url: "https://example.org/api/records/1/?type=demo", json: total_pages}
+    # 也可写 end: 100 或 count: 100（总数来自接口时用 total_from）
+    max: 200                                  # 安全上限：展开条数超过即报错，防规则写错打爆站点
+    referer: "https://example.org/task/demo"

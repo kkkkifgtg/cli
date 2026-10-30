@@ -1,0 +1,15 @@
+# 条目展开：总页数以接口返回为准，不采信页面里的静态文案
+site: spiderdemo-t1
+rules:
+  - id: 全部页码
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/sec1/header_check/"}
+    template: "https://www.spiderdemo.cn/sec1/api/challenge/page/{{ vars.page }}/?challenge_type=header_check"
+    var: page
+    start: 1
+    step: 1
+    total_from:
+      url: "https://www.spiderdemo.cn/sec1/api/challenge/page/1/?challenge_type=header_check"
+      json: total_pages
+    max: 200
+    referer: "https://www.spiderdemo.cn/sec1/header_check/"

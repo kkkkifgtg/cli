@@ -1,0 +1,15 @@
+# 条目展开：总页数取接口返回值（页面文案写死的 5 是假的，实际 100 页）。
+site: spiderdemo-font
+rules:
+  - id: 全部页码·字体
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    template: "https://www.spiderdemo.cn/font_anti/api/font_anti_challenge/page/{{ vars.page }}/?challenge_type=font_anti_challenge"
+    var: page
+    start: 1
+    step: 1
+    total_from:
+      url: "https://www.spiderdemo.cn/font_anti/api/challenge/init/?challenge_type=font_anti_challenge"
+      json: total_pages
+    max: 200
+    referer: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"

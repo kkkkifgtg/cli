@@ -1,0 +1,13 @@
+# 会话预热：题目要求先初始化，服务端据此登记本会话的题目与页序
+site: spiderdemo-t1
+rules:
+  - id: 挑战初始化
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/sec1/header_check/"}
+    order: 10
+    url: "https://www.spiderdemo.cn/sec1/api/challenge/init/?challenge_type=header_check"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/sec1/header_check/"
+    expect: {json: success, equals: true}
+    store: init

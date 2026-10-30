@@ -1,0 +1,14 @@
+# 会话预热：服务端在 init 接口登记本会话的题目与页序，
+# 每题的 challenge_type 直接取自入口页查询串（一次规则覆盖 hash/symmetry/fsymmetry）。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战初始化
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/authentication/[a-z]+_challenge/"}
+    order: 10
+    url: "https://www.spiderdemo.cn/authentication/api/{{ query.challenge_type }}/init/?challenge_type={{ query.challenge_type }}"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/authentication/{{ query.challenge_type }}/"
+    expect: {json: success, equals: true}
+    store: init

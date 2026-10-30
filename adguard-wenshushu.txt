@@ -1,0 +1,19 @@
+! ============================================================
+! 文叔叔网盘 (wenshushu.cn) 广告拦截规则
+! 适配 AdGuard for Windows 8.0.5587 / AdGuard 扩展 / uBlock Origin / ABP
+! 语法：Cosmetic 元素隐藏规则  domain##selector
+! ============================================================
+
+wenshushu.cn##div.cont-right > div.not-tree
+wenshushu.cn##div.mer-item
+wenshushu.cn##div.mer-item a
+wenshushu.cn##span.bot-href
+wenshushu.cn##span.bot-href a[href^="http"]
+
+! ---------- 网络层规则（可选） ----------
+||panstar.ai^
+||yijianlian168.com^
+||wss-static.wenshushu.cn/images/act/panstar-
+||wss-static.wenshushu.cn/images/act/other/banner
+||wenshushu.cn/ag/ad
+||wenshushu.cn/ap/ad

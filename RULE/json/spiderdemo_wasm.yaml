@@ -1,0 +1,22 @@
+# page 引擎把页面取数结果转成 JSON，数字在 page_data
+site: spiderdemo-wasm
+rules:
+  - id: 本页数字·WASM
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    as: page_numbers
+    paths: ["page_data", "numbers[*].value"]
+    cast: int
+    default: []
+  - id: 页码回显·WASM
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    as: current_page
+    paths: ["current_page", "page"]
+    cast: int
+  - id: 服务端总页数·WASM
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    as: total_pages
+    paths: ["total_pages", "total"]
+    cast: int

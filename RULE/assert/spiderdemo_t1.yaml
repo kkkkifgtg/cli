@@ -1,0 +1,11 @@
+# 断言：接口自称成功、数字齐 10 个，否则该页不计入求和（缺页绝不给"看似成功"的结果）
+site: spiderdemo-t1
+rules:
+  - id: 每页必须完整
+    type: assert
+    when: {domains: [spiderdemo.cn], path: "/api/challenge/page/"}
+    fields: [page_numbers]
+    count_of: page_numbers
+    eq: 10
+    json: success
+    equals: true

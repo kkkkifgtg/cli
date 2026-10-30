@@ -1,0 +1,13 @@
+# 条目级断言样板：不成立的条目被跳过并计入汇总，不会污染聚合结果
+site: example
+rules:
+  - id: 示例断言
+    type: assert
+    when: {domains: [example.org], path: "^/api/records/"}
+    fields: [numbers]            # 这些字段必须非空
+    count_of: numbers            # 对某字段的取值个数
+    eq: 10                       # 也可 gte / lte
+    json: success                # 再对响应字段做等值判断
+    equals: true
+    # text_regex: "请勿使用"     # 文本级哨兵
+    # must_match: false          # true=必须命中（默认）

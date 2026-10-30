@@ -1,0 +1,12 @@
+# CSS 选择器取值样板（HTML 结构化匹配）
+site: example
+rules:
+  - id: 示例正文数字
+    type: css
+    when: {domains: [example.org], path: "^/task/"}
+    as: items
+    selector: ".number-box"
+    multi: true
+    cast: int
+    # attr: data-value     # 要属性就写 attr
+    # join: " "            # 非 multi 时多个元素的拼接符

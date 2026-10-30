@@ -1,0 +1,15 @@
+# 条目展开：总页数以接口返回为准（页面正文里静态写着"共 5 页"，是故意写错的诱饵）
+site: spiderdemo-css1
+rules:
+  - id: 全部页码
+    type: pagination
+    when: {domains: [spiderdemo.cn], path: "^/css_anti/CSS1_challenge/"}
+    template: "https://www.spiderdemo.cn/css_anti/api/CSS1_challenge/page/{{ vars.page }}/?challenge_type=CSS1_challenge"
+    var: page
+    start: 1
+    step: 1
+    total_from:
+      url: "https://www.spiderdemo.cn/css_anti/api/CSS1_challenge/page/1/?challenge_type=CSS1_challenge"
+      json: total_pages
+    max: 200
+    referer: "https://www.spiderdemo.cn/css_anti/CSS1_challenge/"

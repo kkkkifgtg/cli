@@ -1,0 +1,11 @@
+# 请求头塑形样板：站点要求"看起来像某个客户端"时，在这里声明，不改代码
+site: example
+rules:
+  - id: 示例接口头
+    type: headers
+    when: {domains: [example.org], path: "^/api/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "{{ entry_url }}"
+    unset: [Sec-Fetch-User]      # 需要抹掉某个默认头时用 unset（set 只会设置，不会删除）

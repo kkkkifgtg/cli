@@ -1,0 +1,17 @@
+# 请求体签名：页面用 md_sign.OooO(毫秒时间戳) 计算签名，而请求体里的
+# timestamp 字段与签名入参是同一个毫秒值；challengetype 还要做凯撒 +3 混淆。
+# 这些差异全部写在规则里，代码侧只有通用的 caesar/sec 过滤器与浏览器签名后端。
+site: spiderdemo-t3
+enabled: false
+rules:
+  - id: 请求体签名·T3
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/protobuf_challenge/page/", method: "PLACEHOLDER"}
+    order: 0
+    backend: browser
+    page: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+    function: md_sign.OooO
+    bind:
+      tsms: "{{ tsms }}"                       # 签名用毫秒
+    args: ["{{ bind.tsms | str }}"]
+    as: signature

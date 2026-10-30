@@ -1,0 +1,17 @@
+# 提交：请求体是 protobuf（challengetype + answer 走 ChallengeRequest 之外的应答消息时按实际 schema 覆盖）
+site: spiderdemo-t3
+rules:
+  - id: 提交总和·T3
+    type: submit
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    url: "https://www.spiderdemo.cn/authentication/api/protobuf_challenge/submit/"
+    method: POST
+    kind: api
+    allow: true
+    headers:
+      Content-Type: "application/x-protobuf"
+      Referer: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+      Origin: "https://www.spiderdemo.cn"
+    json: {challenge_type: "protobuf_challenge", answer: "{{ agg.total }}"}
+    expect: {json: is_correct, equals: true}
+    store: answer

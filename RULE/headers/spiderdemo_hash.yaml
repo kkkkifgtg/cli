@@ -1,0 +1,11 @@
+# 请求塑形：题目页的翻页由 axios 发出（JSON 请求），
+# 补上同源 XHR 的常规头，使接口请求与页面行为一致。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战接口请求头
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/"}
+    set:
+      Accept: "application/json, text/plain, */*"
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/authentication/{{ query.challenge_type }}/"

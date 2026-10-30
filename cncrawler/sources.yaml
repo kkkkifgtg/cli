@@ -1,0 +1,58 @@
+# 站点注册表：通用引擎 + 配置驱动适配器（justoneapi 配置驱动思想）
+# 用户可在项目目录建 config/sources.user.yaml 追加新站点，无需改代码。
+# - domains：主机名后缀匹配，命中即用该适配器；先到先得，越具体越靠前
+# - containers：正文容器 CSS 选择器候选（按纯文本最长者胜出）
+# - preprocess：代码内置的预处理钩子（wechat/baike），普通站点留空
+# - noise_head/noise_tail：额外的首尾噪声词
+
+sources:
+  un:
+    name: 联合国
+    domains: [un.org]
+    engine: browser            # Drupal 站：搜索框/菜单依赖前端，直接 Edge 渲染取 outerHTML
+    accept_language: zh-hans   # 官方站按其语言头习惯请求
+    containers: ["article.node-article", ".region-content article", "main"]
+    sidebar: [".node-sidebar", ".region-sidebar-first"]   # 侧栏作为独立附带块
+  feishu:
+    name: 飞书文档
+    domains: [feishu.cn]
+    engine: lark               # 飞书官方 lark-cli 开放接口（需先 lark-cli auth login 授权）
+    scroll: true               # lark 通道失败回落浏览器时仍需滚动触发懒加载
+    containers: [".render-unit-wrapper", ".zone-container", ".docx-container", "[data-page-id]"]
+    preprocess: feishu
+    noise_tail: [全文评论]
+  wechat:
+    name: 微信公众号
+    domains: [mp.weixin.qq.com]
+    containers: ["#js_content", "#page-content"]
+    preprocess: wechat
+  baike:
+    name: 百度百科
+    domains: [baike.baidu.com]
+    containers: ["[class*='lemma-main']", ".main-content", "[class*='mainContent']"]
+    preprocess: baike
+    noise_head: [收藏, 查看, 我的收藏, 播报, 锁定, 讨论, 上传视频, 展开, 有用+1]
+  netease:
+    name: 网易新闻
+    domains: [163.com, 163.com]
+    containers: [".post_body", "#content", "[class*='post_body']"]
+  qq:
+    name: 腾讯新闻
+    domains: [qq.com]
+    containers: [".content-article", "#ArticleContent", "[class*='content-article']"]
+  thepaper:
+    name: 澎湃新闻
+    domains: [thepaper.cn]
+    containers: ["[class*='detail'][class*='Text']", "[class*='detail_content']", "article"]
+  baidu_news:
+    name: 百度新闻
+    domains: [baidu.com]
+    containers: ["[class*='article']", "article", "#content_right"]
+
+generic:
+  name: 未知来源
+  containers: ["article", "#content", ".article-content", ".rich_media_content",
+               ".post_body", ".content-article", "[itemprop='articleBody']", "main"]
+
+noise_head_default: [分享到, 扫码阅读, 下载客户端, Skip to main content, 跳到主要内容]
+noise_tail_default: [特别声明, 免责声明, 上一篇：, 下一篇：, 点击进入专题, 相关阅读, 海量资讯, World湃, 澎湃新闻，未经授权不得转载]

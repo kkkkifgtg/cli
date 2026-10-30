@@ -1,0 +1,14 @@
+site: spiderdemo-t3
+rules:
+  - id: 全体求和·T3
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 采齐页数·T3
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/authentication/protobuf_challenge"}
+    as: pages_done
+    of: "@vars.page"   # 页数用展开时已知的页码，不依赖响应回显
+    op: count

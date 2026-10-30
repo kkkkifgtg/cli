@@ -1,0 +1,22 @@
+# 取值：本题数字同样在接口 page_data 里
+site: spiderdemo-ob1
+rules:
+  - id: 本页数字·T2
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/ob/api/ob_challenge1/page/"}
+    as: page_numbers
+    path: page_data
+    cast: int
+    default: []
+  - id: 页码回显·T2
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/ob/api/ob_challenge1/page/"}
+    as: current_page
+    path: current_page
+    cast: int
+  - id: 服务端总页数·T2
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/ob/api/ob_challenge1/page/"}
+    as: total_pages
+    path: total_pages
+    cast: int

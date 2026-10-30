@@ -1,0 +1,1601 @@
+# 用户级站点规则：按 cncrawler/sources.yaml 格式追加，先到先得、越具体越靠前。
+sources:
+  spiderdemo:
+    name: 爬虫靶场
+    domains: [spiderdemo.cn]
+    containers: [".challenge-content", ".container", "main", "article"]
+    noise_head: [返回首页, 立即登录, 正在加载挑战]
+    noise_tail: [推广, 立即注册使用, 返回首页]
+  mrdx:
+    name: 新华每日电讯
+    domains: [mrdx.cn]
+    engine: browser            # 直连被站方拦截（返回“服务器错误”壳页），实测需 Edge 渲染
+    containers: ["div.neirongbox"]
+    noise_head: [公告公示]
+    noise_tail: [扫码阅读, 下载客户端, 分享到]
+  latimes:
+    name: 洛杉矶时报
+    domains: [latimes.com]
+    engine: browser
+    containers: ["div#article_body", ".rich-text-article-body-content", "article", "main"]
+  upi:
+    name: 合众国际社
+    domains: [upi.com]
+    engine: browser
+    containers: [".story", "article", ".text", "main"]
+  chinanews:
+    name: 中国新闻网
+    domains: [chinanews.com, chinanews.com.cn]
+    engine: browser
+    containers: [".left_zw", ".content", "#cont_1_1_2", "article", "main"]
+  aisixiang:
+    name: 爱思想
+    domains: [aisixiang.com]
+    engine: browser
+    containers: [".article_content", "#article_content", ".content", "article", "main"]
+  szgov:
+    name: 深圳市政府公报
+    domains: [sz.gov.cn]
+    engine: browser
+    containers: [".article-content", "#zoom", ".content", "article", "main"]
+  wikisource:
+    name: 维基文库
+    domains: [wikisource.org]
+    engine: browser
+    containers: ["#mw-content-text", ".mw-parser-output", "main"]
+  metaso:
+    name: 秘塔AI搜索
+    domains: [metaso.cn, report.metaso.cn]
+    engine: metaso             # 分享页是 SPA 壳（App 外壳正文仅 ~150 字符）；走 html-report 接口取静态报告
+    scroll: true               # 非 html 报告类分享（对话分享）回落 Edge 渲染时仍需滚动触发
+    containers: ["main", "article"]   # 必须是列表：裸字符串会被逐字符当成选择器
+    preprocess: metaso
+  ndrc:
+    name: 国家发展改革委
+    domains: [ndrc.gov.cn]
+    engine: browser            # 直连报 curl(60) 证书链不完整，改走 Edge 渲染
+    containers: ["#ucap-content", ".article-content", ".TRS_Editor", "main"]
+    noise_head: [国家发展改革委, 政务微信, 打印]
+    noise_tail: [关闭窗口, 扫一扫在手机打开当前页, 责任编辑]
+  sina_finance:
+    name: 新浪财经
+    domains: [finance.sina.com.cn, finance.sina.cn]
+    engine: browser            # 直连报 curl(60) 证书链不完整（缺中间证书），改走 Edge 渲染绕过 TLS 校验
+    containers: ["#artibody", ".article-content", "#article_content", "div.article", "main"]
+    noise_head: [新浪财经, 手机新浪网, 收藏, 分享]
+    noise_tail: [海量资讯, 免责声明, 责任编辑, 点击进入专题, 相关阅读]
+  # --- 秘塔AI搜索引用来源（2026-10-18 补充） ---
+  # 政府网站
+  npc_gov:
+    name: 全国人大
+    domains: [npc.gov.cn]
+    engine: browser
+    containers: ["#zoom", ".article-content", ".TRS_Editor", "main"]
+  shaanxi_dfz:
+    name: 陕西省地方志
+    domains: [dfz.shaanxi.gov.cn]
+    engine: browser
+    containers: [".content", "#zoom", "article", "main"]
+  shandong_gov:
+    name: 山东省政府公报
+    domains: [app.shandong.gov.cn]
+    engine: browser
+    containers: [".content", "#zoom", "article", "main"]
+  wuhan_dfz:
+    name: 武汉市地方志
+    domains: [szfzg.wuhan.gov.cn]
+    engine: browser
+    containers: [".content", "#zoom", "article", "main"]
+  zhejiang_dfz:
+    name: 浙江省地方志
+    domains: [zjdy.zjdafw.gov.cn]
+    engine: browser
+    containers: [".content", "#zoom", "article", "main"]
+  zhejiang_oss:
+    name: 浙江省政府OSS
+    domains: [zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn]
+    engine: browser
+    containers: [".content", "#zoom", "article", "main"]
+
+  # 新闻财经
+  sohu_news:
+    name: 搜狐新闻
+    domains: [sohu.com]
+    engine: browser
+    containers: ["article", "#mp-editor", ".article"]
+  yicai_news:
+    name: 第一财经
+    domains: [yicai.com]
+    engine: browser
+    containers: ["article", ".article-content", "main"]
+  ceh_news:
+    name: 中国发展改革报社          # 原中国经济导报；与 ce.cn（中国经济网）区分，避免共用落盘目录
+    domains: [ceh.com.cn]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  erj_news:
+    name: 中国经济评论
+    domains: [erj.cn]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  history_sina:
+    name: 新浪历史
+    domains: [history.sina.com.cn]
+    engine: browser
+    containers: ["article", "#artibody", ".content", "main"]
+
+  # 学术机构
+  ajcass:
+    name: 中国社科院
+    domains: [ajcass.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  reformdata:
+    name: 改革数据
+    domains: [reformdata.org]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  scholarmate:
+    name: 科研之友
+    domains: [scholarmate.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+
+  # 其他
+  douban_book:
+    name: 豆瓣读书
+    domains: [douban.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  xueqiu:
+    name: 雪球
+    domains: [xueqiu.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  blogchina:
+    name: 博客中国
+    domains: [blogchina.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  # --- 国内常见新闻网站（2026-10-18 补充） ---
+  xinhuanet:
+    name: 新华网
+    domains: [xinhuanet.com, www.xinhuanet.com, news.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  people_daily:
+    name: 人民网
+    domains: [people.com.cn, www.people.com.cn, people.cn]   # 爱站榜单人民网同时以 people.cn 计名
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  cctv:
+    name: 央视网
+    domains: [cctv.com, www.cctv.com, cntv.cn]   # 爱站总榜用 cntv.cn 计央视网
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  china_com:
+    name: 中国网
+    domains: [china.com.cn, www.china.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  gmw:
+    name: 光明网
+    domains: [gmw.cn, www.gmw.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  huanqiu:
+    name: 环球网
+    domains: [huanqiu.com, www.huanqiu.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  cankaoxiaoxi:
+    name: 参考消息网
+    domains: [cankaoxiaoxi.com, www.cankaoxiaoxi.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  chinadaily:
+    name: 中国日报
+    domains: [chinadaily.com.cn, www.chinadaily.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  ce_cn:
+    name: 中国经济网
+    domains: [ce.cn, www.ce.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  youth_cn:
+    name: 中国青年网
+    domains: [youth.cn, www.youth.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  cri:
+    name: 国际在线
+    domains: [cri.cn, www.cri.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  legaldaily:
+    name: 法治网
+    domains: [legaldaily.com.cn, www.legaldaily.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  stdaily:
+    name: 科技日报
+    domains: [stdaily.com, www.stdaily.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  qstheory:
+    name: 求是网
+    domains: [qstheory.cn, www.qstheory.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  xuexi:
+    name: 学习强国
+    domains: [xuexi.cn, www.xuexi.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  # --- 国内常见媒体网站（第二轮补充） ---
+  banyuetan:
+    name: 半月谈
+    domains: [banyuetan.com, www.banyuetan.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  outlook:
+    name: 瞭望
+    domains: [outlook.com.cn, www.outlook.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  cyol:
+    name: 中国青年报
+    domains: [cyol.com, www.cyol.com, zqb.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  inewsweek:
+    name: 中国新闻周刊
+    domains: [inewsweek.com, www.inewsweek.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  lifeweek:
+    name: 三联生活周刊
+    domains: [lifeweek.com.cn, www.lifeweek.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  infzm:
+    name: 南方周末
+    domains: [infzm.com, www.infzm.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  neweekly:
+    name: 新周刊
+    domains: [neweekly.com.cn, www.neweekly.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  eastday:
+    name: 东方网
+    domains: [eastday.com, www.eastday.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  southcn:
+    name: 南方网
+    domains: [southcn.com, www.southcn.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  enorth:
+    name: 北方网
+    domains: [enorth.com.cn, www.enorth.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  81cn:
+    name: 解放军报
+    domains: [81.cn, www.81.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  jcrb:
+    name: 检察日报
+    domains: [jcrb.com, www.jcrb.com]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  farmer:
+    name: 农民日报
+    domains: [farmer.com.cn, www.farmer.com.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  workercn:
+    name: 工人日报
+    domains: [workercn.cn, www.workercn.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  dangjian:
+    name: 党建网
+    domains: [dangjian.cn, www.dangjian.cn]
+    engine: browser
+    containers: [".article", "#detail", ".detail-content", "article", "main"]
+  zhihu:
+    name: 知乎
+    domains: [zhihu.com, www.zhihu.com]
+    engine: browser
+    containers: [".RichText", ".Post-RichText", "article", "main"]
+  tieba_baidu:
+    name: 百度贴吧
+    domains: [tieba.baidu.com]
+    engine: browser
+    containers: [".d_post_content", ".post_content", "article", "main"]
+  # --- 网站榜单/流量数据源（用于查证站点归属，2026-10-18 补充） ---
+  weste:
+    name: 威易网
+    domains: [weste.net]
+    containers: [".news_text", ".content", "article", "main"]
+  semrush:
+    name: Semrush
+    domains: [semrush.com]
+    engine: browser            # https 直连 curl(60) 证书链不完整，靠 Edge 兜底
+    containers: ["table", "[class*='table']", "main"]
+  similarweb:
+    name: SimilarWeb
+    domains: [similarweb.com]
+    engine: browser
+    containers: ["table", "[class*='ranking']", "main"]
+  akamai_akarank:
+    name: Akamai AkaRank
+    domains: [akamai.com]
+    engine: browser
+    containers: ["table", "main"]
+  tranco:
+    name: Tranco 域名榜
+    domains: [tranco-list.eu]
+    engine: browser
+    containers: ["table", "main"]
+  modelscope:
+    name: 魔搭社区
+    domains: [modelscope.cn]
+    engine: browser
+    containers: ["[class*='markdown']", "article", "main"]
+  chinaz:
+    name: 站长之家
+    domains: [chinaz.com]
+    engine: browser
+    containers: [".article", ".content", "main"]
+
+  # --- 国内头部互联网平台（补充，2026-10-18） ---
+  csdn:
+    name: CSDN
+    domains: [csdn.net, blog.csdn.net]
+    engine: browser
+    containers: ["#content_views", ".article_content", "article", "main"]
+  juejin:
+    name: 掘金
+    domains: [juejin.cn, juejin.im]
+    engine: browser
+    containers: [".markdown-body", "article", "main"]
+  v2ex:
+    name: V2EX
+    domains: [v2ex.com]
+    containers: ["div[class*='topic_content']", ".topic_content", "main"]
+  bilibili:
+    name: 哔哩哔哩
+    domains: [bilibili.com]
+    engine: browser
+    scroll: true
+    containers: [".bilibili-player-video-desc", ".desc-info-text", "article", "main"]
+  douyin:
+    name: 抖音
+    domains: [douyin.com, iesdouyin.com]
+    engine: browser
+    scroll: true
+    containers: ["[class*='desc']", "main"]
+  jd:
+    name: 京东
+    domains: [jd.com]
+    engine: browser
+    containers: ["#parameter2", ".p-parameter", "main"]
+  tmall:
+    name: 天猫
+    domains: [tmall.com]
+    engine: browser
+    containers: [".tm-detail-desc", "main"]
+  pinduoduo:
+    name: 拼多多
+    domains: [yangkeduo.com, pinduoduo.com]
+    engine: browser
+    containers: ["main"]
+  alipay:
+    name: 支付宝
+    domains: [alipay.com]
+    engine: browser
+    containers: ["article", "main"]
+  weibo:
+    name: 新浪微博
+    domains: [weibo.com, weibo.cn]
+    engine: browser
+    scroll: true
+    containers: [".WB_detail", ".wbpro-text", "article", "main"]
+  xiaohongshu:
+    name: 小红书
+    domains: [xiaohongshu.com]
+    engine: browser
+    scroll: true
+    containers: ["#detail-desc", ".note-content", "main"]
+  youku:
+    name: 优酷
+    domains: [youku.com]
+    engine: browser
+    containers: ["[class*='desc']", "main"]
+  iqiyi:
+    name: 爱奇艺
+    domains: [iqiyi.com]
+    engine: browser
+    containers: ["[class*='desc']", "main"]
+  autonavi:
+    name: 高德地图
+    domains: [amap.com]
+    engine: browser
+    containers: ["main"]
+
+  # --- 新浪系分层规则：一级域名与二级域名版式不同，细域名靠排序优先命中 ---
+  sina_news:
+    name: 新浪新闻
+    domains: [news.sina.com.cn, tech.sina.com.cn, mil.sina.com.cn]
+    engine: browser
+    containers: ["#artibody", ".article", "main"]
+    noise_tail: [责任编辑, 文章关键词, 相关专题, 海量资讯]
+  sina:
+    name: 新浪
+    domains: [sina.com.cn, sina.cn]
+    engine: browser
+    containers: ["#artibody", ".article", "main"]
+    noise_tail: [责任编辑, 海量资讯]
+
+  # --- 门户 / 资讯 ---
+  toutiao:
+    name: 今日头条
+    domains: [toutiao.com]
+    engine: browser
+    scroll: true
+    containers: [".article-content", "article", "main"]
+  ifeng:
+    name: 凤凰网
+    domains: [ifeng.com, ishare.ifeng.com]
+    engine: browser
+    containers: [".info_content", ".content-inner", "article", "main"]
+  guancha:
+    name: 观察者网
+    domains: [guancha.cn]
+    engine: browser
+    containers: [".leftContent", ".content", "article", "main"]
+  jiemian:
+    name: 界面新闻
+    domains: [jiemian.com]
+    engine: browser
+    containers: [".article-content", "article", "main"]
+  caixin:
+    name: 财新
+    domains: [caixin.com]
+    engine: browser
+    containers: [".caixinnews_content", "article", "main"]
+  eeo:
+    name: 经济观察网
+    domains: [eeo.com.cn]
+    engine: browser
+    containers: [".article_content", "article", "main"]
+  jingji21:
+    name: 21经济网
+    domains: [21jingji.com]
+    engine: browser
+    containers: [".article_content", ".content", "main"]
+  china_com_net:
+    name: 中华网
+    domains: [china.com]
+    engine: browser
+    containers: [".news_text", "article", "main"]
+
+  # --- 财经行情 ---
+  eastmoney:
+    name: 东方财富
+    domains: [eastmoney.com]
+    engine: browser
+    containers: [".news-content", "article", "main"]
+  tonghuashun:
+    name: 同花顺
+    domains: [10jqka.com.cn]
+    engine: browser
+    containers: [".infocontents", "article", "main"]
+
+  # --- 电商 / 生活 / 出行 ---
+  taobao:
+    name: 淘宝
+    domains: [taobao.com]
+    engine: browser
+    containers: ["main"]
+  alibaba_1688:
+    name: 阿里巴巴1688
+    domains: [1688.com]
+    engine: browser
+    containers: ["main"]
+  meituan:
+    name: 美团
+    domains: [meituan.com]
+    engine: browser
+    containers: ["main"]
+  dianping:
+    name: 大众点评
+    domains: [dianping.com]
+    engine: browser
+    containers: ["main"]
+  ctrip:
+    name: 携程
+    domains: [ctrip.com]
+    engine: browser
+    containers: ["main"]
+
+  # --- 技术社区 ---
+  cnblogs:
+    name: 博客园
+    domains: [cnblogs.com]
+    containers: ["#cnblogs_post_body", "article", "main"]
+  gitee:
+    name: Gitee
+    domains: [gitee.com]
+    engine: browser
+    containers: ["article", ".content", "main"]
+  cto51:
+    name: 51CTO
+    domains: [51cto.com]
+    engine: browser
+    containers: [".article-details", "article", "main"]
+  oschina:
+    name: 开源中国
+    domains: [oschina.net]
+    engine: browser
+    containers: [".article-pure-content", "article", "main"]
+
+  # --- AI 平台 ---
+  deepseek:
+    name: DeepSeek
+    domains: [deepseek.com]
+    engine: browser
+    scroll: true
+    containers: ["main"]
+  doubao:
+    name: 豆包
+    domains: [doubao.com, volces.com]
+    engine: browser
+    containers: ["main"]
+  moonshot:
+    name: Kimi
+    domains: [kimi.com, moonshot.cn]
+    engine: browser
+    containers: ["main"]
+
+  # --- 百度系子站：正文容器与一级域名 baidu.com 完全不同 ---
+  baidu_zhidao:
+    name: 百度知道
+    domains: [zhidao.baidu.com]
+    engine: browser
+    containers: [".wendor-content", "article", "main"]
+  baidu_wenku:
+    name: 百度文库
+    domains: [wenku.baidu.com]
+    engine: browser
+    containers: ["main"]
+
+  # --- 其他高频 ---
+  msn_cn:
+    name: MSN中国
+    domains: [msn.cn]
+    engine: browser
+    containers: [".article-body", "article", "main"]
+  hupu:
+    name: 虎扑
+    domains: [hupu.com]
+    engine: browser
+    containers: ["article", ".reply-content", "main"]
+  so360:
+    name: 360搜索
+    domains: [so.com, 360.cn]
+    engine: browser
+    containers: ["main"]
+
+  # --- 境外但大陆可访问且高频（Semrush 中国榜 2026-09：github 第8、维基常在榜） ---
+  # 注：google/bing/youtube/facebook/instagram/x/whatsapp 也在该榜内，但大陆不可达，
+  # 加了规则也抓不到，故不收录。
+  github:
+    name: GitHub
+    domains: [github.com, gist.github.com]
+    containers: ["article", ".markdown-body", "main"]
+  wikipedia:
+    name: 维基百科
+    domains: [wikipedia.org, zh.wikipedia.org]
+    containers: ["#mw-content-text", ".mw-parser-output", "main"]
+  stackoverflow:
+    name: Stack Overflow
+    domains: [stackoverflow.com]
+    containers: [".s-prose", ".answer", "main"]
+
+  # --- 网站排行榜数据源（国内榜单权威来源） ---
+  aizhan_top:
+    name: 爱站排行榜
+    domains: [top.aizhan.com]
+    containers: [".main", ".list", "main"]     # 榜单为 div.list>ul>li>div.text>div.alexa
+    noise_head: [用户登录, 快速注册, 提交收录]
+    noise_tail: [分类上升排行, 子分类, 其它分类]
+  aizhan:
+    name: 爱站网
+    domains: [aizhan.com]
+    containers: [".main", ".content", "article", "main"]
+
+  # --- 爱站国内总榜补齐（2026-10-18，来源 https://top.aizhan.com/top/ ） ---
+  # IT / 汽车导购
+  zol:
+    name: 中关村在线
+    domains: [zol.com.cn]
+    engine: browser
+    containers: ["#article", ".-article", "article", "main"]
+  pconline:
+    name: 太平洋电脑网
+    domains: [pconline.com.cn]
+    engine: browser
+    containers: ["#article", ".article-content", "article", "main"]
+  pcauto:
+    name: 太平洋汽车网
+    domains: [pcauto.com.cn]
+    engine: browser
+    containers: ["#article", ".article-content", "article", "main"]
+  autohome:
+    name: 汽车之家
+    domains: [autohome.com.cn]
+    engine: browser
+    containers: ["article", ".article-content", "main"]
+
+  # 医疗健康
+  bohe:
+    name: 博禾医生
+    domains: [bohe.cn]
+    engine: browser
+    containers: [".article-content", "article", "main"]
+  mfk:
+    name: 民福康
+    domains: [mfk.com]
+    engine: browser
+    containers: [".article_des", "article", "main"]
+  health39:
+    name: 39健康网
+    domains: [39.net]
+    engine: browser
+    containers: [".articleCon", "article", "main"]
+  fh21:
+    name: 飞华健康网
+    domains: [fh21.com.cn]
+    engine: browser
+    containers: [".article", "article", "main"]
+  youlai:
+    name: 有来医生
+    domains: [youlai.cn]
+    engine: browser
+    containers: [".article-content", "article", "main"]
+
+  # 房产 / 生活服务
+  anjuke:
+    name: 安居客
+    domains: [anjuke.com]
+    engine: browser
+    containers: [".article", "main"]
+  fang:
+    name: 房天下
+    domains: [fang.com]
+    engine: browser
+    containers: [".article", "main"]
+  com58:
+    name: 58同城
+    domains: [58.com]
+    engine: browser
+    containers: [".article", "main"]
+  bendibao:
+    name: 本地宝
+    domains: [bendibao.com]
+    containers: ["#news_txt", ".article-content", "article", "main"]
+  smzdm:
+    name: 什么值得买
+    domains: [smzdm.com]
+    engine: browser
+    containers: [".article-content", ".p-content", "article", "main"]
+  tianyancha:
+    name: 天眼查
+    domains: [tianyancha.com]
+    engine: browser
+    containers: ["main"]
+
+  # 游戏
+  game3dm:
+    name: 3DM游戏
+    domains: [3dmgame.com]
+    containers: [".news_content", "article", "main"]
+  ali213:
+    name: 游侠网
+    domains: [ali213.net]
+    containers: [".newsTxt", ".txtInfo", "article", "main"]
+  game9:
+    name: 九游
+    domains: [9game.cn]
+    engine: browser
+    containers: ["article", "main"]
+  game17173:
+    name: 17173
+    domains: [17173.com]
+    containers: [".news-info-article", ".-article", "article", "main"]
+
+  # 影音
+  kugou:
+    name: 酷狗音乐
+    domains: [kugou.com]
+    engine: browser
+    containers: ["main"]
+  kuwo:
+    name: 酷我音乐
+    domains: [kuwo.cn]
+    engine: browser
+    containers: ["main"]
+  ximalaya:
+    name: 喜马拉雅
+    domains: [ximalaya.com]
+    engine: browser
+    containers: [".detailTxt", "article", "main"]
+  mgtv:
+    name: 芒果TV
+    domains: [mgtv.com]
+    engine: browser
+    containers: [".info_txt", ".desc", "main"]
+
+  # 文教
+  diyifanwen:
+    name: 第一范文网
+    domains: [diyifanwen.com]
+    containers: [".content1", ".article-content", "article", "main"]
+  test51:
+    name: 无忧考网
+    domains: [51test.net]
+    containers: [".content", ".article", "main"]
+
+  # --- 爱站总榜 81-200 名补齐（2026-10-18） ---
+  # 内容/文档
+  jianshu:
+    name: 简书
+    domains: [jianshu.com]
+    engine: browser
+    containers: [".note-show", "article", "main"]
+  docin:
+    name: 豆丁网
+    domains: [docin.com]
+    engine: browser
+    containers: ["#doc_view", "article", "main"]
+  renrendoc:
+    name: 人人文库
+    domains: [renrendoc.com]
+    engine: browser
+    containers: ["article", "main"]
+  book118:
+    name: 文档之家
+    domains: [book118.com]
+    engine: browser
+    containers: ["article", "main"]
+  qidian:
+    name: 起点中文网
+    domains: [qidian.com]
+    engine: browser
+    containers: [".book-intro", "main"]
+  xxsy:
+    name: 潇湘书院
+    domains: [xxsy.net]
+    containers: [".novel-intro", "article", "main"]
+  jjwxc:
+    name: 晋江文学城
+    domains: [jjwxc.net]
+    engine: browser
+    containers: [".novelcontent", "article", "main"]
+  hongxiu:
+    name: 红袖添香
+    domains: [hongxiu.com]
+    engine: browser
+    containers: [".book-info", "article", "main"]
+  faloo:
+    name: 飞卢小说
+    domains: [faloo.com]
+    containers: [".novel-cont", "article", "main"]
+
+  # 搜索/工具/平台
+  sogou:
+    name: 搜狗
+    domains: [sogou.com]
+    engine: browser
+    containers: [".results", "main"]
+  ip138:
+    name: IP138
+    domains: [ip138.com]
+    containers: [".detail1", "article", "main"]
+  mapbar:
+    name: 图吧
+    domains: [mapbar.com]
+    engine: browser
+    containers: ["main"]
+  weather_cn:
+    name: 中国天气网
+    domains: [weather.com.cn]
+    engine: browser
+    containers: [".content", "article", "main"]
+  iciba:
+    name: 爱词霸
+    domains: [iciba.com]
+    engine: browser
+    containers: [".trans-result", "main"]
+  chazidian:
+    name: 查字典
+    domains: [chazidian.com]
+    containers: [".article-body", "article", "main"]
+  meipian:
+    name: 美篇
+    domains: [meipian.cn]
+    engine: browser
+    containers: [".article", "main"]
+  wandoujia:
+    name: 豌豆荚
+    domains: [wandoujia.com]
+    engine: browser
+    containers: ["main"]
+  onlinedown:
+    name: 华军软件园
+    domains: [onlinedown.net]
+    containers: [".detail", "article", "main"]
+  gov_cn:
+    name: 中国政府网
+    domains: [www.gov.cn]     # 只收主站：避免 apex gov.cn 把各省政务网都标成中国政府网
+    engine: browser
+    containers: ["#UCAP-CONTENT", ".pages_content", "article", "main"]
+  tencent_corp:
+    name: 腾讯
+    domains: [tencent.com]
+    engine: browser
+    containers: [".news-doc", "article", "main"]
+
+  # 技术
+  jb51:
+    name: 脚本之家
+    domains: [jb51.net]
+    containers: ["#content", ".article-content", "article", "main"]
+  php_cn:
+    name: php中文网
+    domains: [php.cn]
+    engine: browser
+    containers: [".article-content", "article", "main"]
+
+  # 医疗
+  ask120:
+    name: 有问必答网
+    domains: [120ask.com]
+    engine: browser
+    containers: [".cont", "article", "main"]
+  health99:
+    name: 99健康网
+    domains: [99.com.cn]
+    containers: [".article-content", "article", "main"]
+  xywy:
+    name: 寻医问药
+    domains: [xywy.com]
+    engine: browser
+    containers: [".article", "main"]
+  familydoctor:
+    name: 家庭医生在线
+    domains: [familydoctor.com.cn]
+    engine: browser
+    containers: [".articleContent", "article", "main"]
+
+  # 法律
+  66law:
+    name: 华律网
+    domains: [66law.cn]
+    engine: browser
+    containers: [".article", "main"]
+  law64365:
+    name: 律图网
+    domains: [64365.com]
+    engine: browser
+    containers: [".article", "main"]
+
+  # 求职招聘
+  liepin:
+    name: 猎聘
+    domains: [liepin.com]
+    engine: browser
+    containers: [".article-content", "main"]
+  jobui:
+    name: 职友集
+    domains: [jobui.com]
+    containers: [".detail", "article", "main"]
+  yjbys:
+    name: 应届毕业生网
+    domains: [yjbys.com]
+    containers: [".article", "main"]
+
+  # 教育
+  chsi:
+    name: 学信网
+    domains: [chsi.com.cn]
+    engine: browser
+    containers: ["main"]
+  offcn:
+    name: 中公教育
+    domains: [offcn.com]
+    containers: [".article-content", "article", "main"]
+  huatu:
+    name: 华图教育
+    domains: [huatu.com]
+    containers: [".article", "main"]
+
+  # 汽车
+  yiche:
+    name: 易车
+    domains: [yiche.com]
+    engine: browser
+    containers: [".article", "main"]
+  yoojia:
+    name: 有驾
+    domains: [yoojia.com]
+    engine: browser
+    containers: ["article", "main"]
+
+  # 游戏
+  gamersky:
+    name: 游民星空
+    domains: [gamersky.com]
+    containers: [".gw-c", ".article", "article", "main"]
+  game4399:
+    name: 4399小游戏
+    domains: [4399.com]
+    containers: ["main"]
+  game18183:
+    name: 18183手游网
+    domains: [18183.com]
+    containers: [".news-con", "article", "main"]
+  game52pk:
+    name: 52PK游戏网
+    domains: [52pk.com]
+    containers: [".artCon", "article", "main"]
+  mnw:
+    name: 闽南网
+    domains: [mnw.cn]
+    containers: [".article-content", "article", "main"]
+
+  # 影音
+  movie1905:
+    name: 1905电影网
+    domains: [1905.com]
+    engine: browser
+    containers: [".description", "article", "main"]
+  tvmao:
+    name: 电视猫
+    domains: [tvmao.com]
+    containers: [".intro", "article", "main"]
+
+  # 媒体/地方
+  bjnews:
+    name: 新京报
+    domains: [bjnews.com.cn]
+    engine: browser
+    containers: [".article-content", "[class*='article']", "main"]
+  dzwww:
+    name: 大众网
+    domains: [dzwww.com]
+    engine: browser
+    containers: [".word", ".article content", "article", "main"]
+  cnr:
+    name: 央广网
+    domains: [cnr.cn]
+    engine: browser
+    containers: [".txt", ".article", "article", "main"]
+
+  # 商贸/素材/金融
+  shunqi:
+    name: 顺企网
+    domains: [11467.com]
+    containers: [".company", "article", "main"]
+  china_supplier:
+    name: 中国供应商
+    domains: [china.cn]
+    engine: browser
+    containers: [".detail", "main"]
+  sole51:
+    name: 搜了网
+    domains: [51sole.com]
+    containers: [".detail", "main"]
+  cngold:
+    name: 中金网
+    domains: [cngold.org]
+    containers: [".article", "main"]
+  miz51:
+    name: 觅知素材
+    domains: [51miz.com]
+    engine: browser
+    containers: ["main"]
+  ku588:
+    name: 千库网
+    domains: [588ku.com]
+    engine: browser
+    containers: ["main"]
+
+  # 榜内境外站（大陆可访问，故收录；google/youtube/x 等不可达的未收）
+  apple:
+    name: 苹果
+    domains: [apple.com]
+    engine: browser
+    containers: ["article", "main"]
+  cambridge_dict:
+    name: 剑桥词典
+    domains: [dictionary.cambridge.org]
+    containers: [".d-block", "article", "main"]
+
+  # --- 爱站国内总榜 201-500 名批量补齐（2026-10-18，来源 https://top.aizhan.com/top/p21..p50） ---
+  cambridge:
+    name: Cambridge Dictionary
+    domains: [cambridge.org]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  suning:
+    name: 苏宁易购
+    domains: [suning.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  microsoft:
+    name: 微软
+    domains: [microsoft.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d17500:
+    name: 乐彩网
+    domains: [17500.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  yuwenmi:
+    name: 语文迷
+    domains: [yuwenmi.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d027art:
+    name: 武汉美术网
+    domains: [027art.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  microtek:
+    name: 中晶科技
+    domains: [microtek.com.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  tudou:
+    name: 土豆网
+    domains: [tudou.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  eol:
+    name: 中国教育在线
+    domains: [eol.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  kanzhun:
+    name: 看准网
+    domains: [kanzhun.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d2345:
+    name: 2345网址导航
+    domains: [2345.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  koolearn:
+    name: 新东方在线
+    domains: [koolearn.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  soku:
+    name: 互联网视频搜索引擎
+    domains: [soku.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  yesky:
+    name: 天极网
+    domains: [yesky.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jfdaily:
+    name: 解放牛网
+    domains: [jfdaily.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  duitang:
+    name: 堆糖
+    domains: [duitang.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  shuqi:
+    name: 书旗网
+    domains: [shuqi.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  lottery:
+    name: 中国体彩网
+    domains: [lottery.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  doc88:
+    name: 道客巴巴
+    domains: [doc88.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  itmop:
+    name: 猫扑下载站
+    domains: [itmop.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cncn:
+    name: 欣欣旅游网
+    domains: [cncn.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  iqilu:
+    name: 齐鲁网
+    domains: [iqilu.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hntv:
+    name: 河南网络电视台
+    domains: [hntv.tv]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  nbd:
+    name: 每经网
+    domains: [nbd.com.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  yxdown:
+    name: 游迅网
+    domains: [yxdown.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d25pp:
+    name: PP助手
+    domains: [25pp.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  doyo:
+    name: 逗游网
+    domains: [doyo.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cwl:
+    name: 中国福彩
+    domains: [cwl.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cnhmsq:
+    name: 花木商情网
+    domains: [cnhmsq.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d360:
+    name: 360导航
+    domains: [360.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  dangdang:
+    name: 当当网
+    domains: [dangdang.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  crsky:
+    name: 非凡软件站
+    domains: [crsky.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  zhaopin:
+    name: 智联招聘
+    domains: [zhaopin.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  huangye88:
+    name: 黄页88网
+    domains: [huangye88.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  szhk:
+    name: 深港在线
+    domains: [szhk.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jiameng:
+    name: 全球加盟网
+    domains: [jiameng.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d91danji:
+    name: 91单机网
+    domains: [91danji.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d12371:
+    name: 共产党员网
+    domains: [12371.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  downza:
+    name: 下载之家
+    domains: [downza.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d10086:
+    name: 中国移动
+    domains: [10086.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cooco:
+    name: 可圈可点题库系统
+    domains: [cooco.net.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  makepolo:
+    name: 马可波罗网
+    domains: [makepolo.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  ccgp:
+    name: 中国政府采购网
+    domains: [ccgp.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hexun:
+    name: 和讯网
+    domains: [hexun.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  duote:
+    name: 2345软件大全
+    domains: [duote.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hnr:
+    name: 映象网
+    domains: [hnr.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  elecfans:
+    name: 电子发烧友
+    domains: [elecfans.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d0792ju:
+    name: 九聚网
+    domains: [0792ju.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  xdf:
+    name: 新东方网
+    domains: [xdf.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  scol:
+    name: 四川在线
+    domains: [scol.com.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  unjs:
+    name: 中国大学网
+    domains: [unjs.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  anxjm:
+    name: 安心加盟网
+    domains: [anxjm.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  buyiju:
+    name: 卜易居免费算命
+    domains: [buyiju.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d56:
+    name: 56网
+    domains: [56.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  ruiwen:
+    name: 中学语文教学资源网
+    domains: [ruiwen.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  qcc:
+    name: 企查查
+    domains: [qcc.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  ddooo:
+    name: 多多软件站
+    domains: [ddooo.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  miaoshou:
+    name: 妙手品牌医生
+    domains: [miaoshou.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jjwxc_com:
+    name: 晋江文学城（jjwxc.com）   # 与 jjwxc.net 同品牌不同域名，分开命名以免共用落盘目录
+    domains: [jjwxc.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  chinapp:
+    name: 中国品牌网
+    domains: [chinapp.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  haodf:
+    name: 好大夫
+    domains: [haodf.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  acfun:
+    name: AcFun弹幕
+    domains: [acfun.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d58che:
+    name: 58车
+    domains: [58che.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  gei6:
+    name: 给力词典
+    domains: [gei6.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  stockstar:
+    name: 证券之星
+    domains: [stockstar.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  huya:
+    name: 虎牙直播
+    domains: [huya.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  chmotor:
+    name: 摩信网
+    domains: [chmotor.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  sh:
+    name: 中国上海
+    domains: [sh.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  lianjia:
+    name: 链家网
+    domains: [lianjia.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  findlaw:
+    name: 找法网
+    domains: [findlaw.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d630book:
+    name: 恋上你看书阅读网
+    domains: [630book.cc]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  greenxf:
+    name: 绿色软件
+    domains: [greenxf.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  zdic:
+    name: 汉典
+    domains: [zdic.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hujiang:
+    name: 沪江网
+    domains: [hujiang.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hxnews:
+    name: 海峡网
+    domains: [hxnews.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cctbn:
+    name: 中国交通频道网
+    domains: [cctbn.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  nmc:
+    name: 中央气象台
+    domains: [nmc.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  aliyun:
+    name: 阿里云
+    domains: [aliyun.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d360kad:
+    name: 康爱多
+    domains: [360kad.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  gamedog:
+    name: 游戏狗
+    domains: [gamedog.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  kuaikanmanhua:
+    name: 快看漫画
+    domains: [kuaikanmanhua.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cnhubei:
+    name: 荆楚网
+    domains: [cnhubei.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d7k7k:
+    name: 7k7k小游戏
+    domains: [7k7k.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cnki:
+    name: 中国知网
+    domains: [cnki.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d1010jiajiao:
+    name: 精英家教网
+    domains: [1010jiajiao.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  fwol:
+    name: 名站在线
+    domains: [fwol.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  maigoo:
+    name: MAIGOO买购网
+    domains: [maigoo.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  fxxz:
+    name: 飞翔游戏网
+    domains: [fxxz.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  hunan:
+    name: 湖南省人民政府
+    domains: [hunan.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  rednet:
+    name: 红网
+    domains: [rednet.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  voc:
+    name: 华声在线
+    domains: [voc.com.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d1637:
+    name: 一路商机网
+    domains: [1637.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d2265:
+    name: 2265安卓
+    domains: [2265.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jstv:
+    name: 江苏网络电视台
+    domains: [jstv.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  bing:
+    name: 必应
+    domains: [bing.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  dict:
+    name: 海词网
+    domains: [dict.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d962:
+    name: 962乐游网
+    domains: [962.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  uzzf:
+    name: 东坡下载
+    domains: [uzzf.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  tianqi:
+    name: 天气网
+    domains: [tianqi.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  pchome:
+    name: 电脑之家
+    domains: [pchome.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cctiedu:
+    name: 华旅留学
+    domains: [cctiedu.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  xs8:
+    name: 言情小说吧
+    domains: [xs8.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d5nd:
+    name: 5nd音乐网
+    domains: [5nd.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  chaonei:
+    name: 巢内网
+    domains: [chaonei.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  wendangwang:
+    name: 文档
+    domains: [wendangwang.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  to8to:
+    name: 土巴兔装修网
+    domains: [to8to.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  huawei:
+    name: 华为
+    domains: [huawei.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  zongheng:
+    name: 纵横中文网
+    domains: [zongheng.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  zj:
+    name: 浙江省人民政府
+    domains: [zj.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d360kan:
+    name: 360影视
+    domains: [360kan.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d78500:
+    name: 彩宝贝
+    domains: [78500.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  qingting:
+    name: 蜻蜓fm在线收听
+    domains: [qingting.fm]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  beijing:
+    name: 北京市政府
+    domains: [beijing.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  missevan:
+    name: M站网
+    domains: [missevan.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  google:
+    name: 谷歌中国
+    domains: [google.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  maimai:
+    name: 脉脉
+    domains: [maimai.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  chinahrd:
+    name: 北京中人网信息咨询有限公司
+    domains: [chinahrd.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  lenovo:
+    name: 联想中国
+    domains: [lenovo.com.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d12306:
+    name: 中国铁路客户服务中心
+    domains: [12306.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  wenming:
+    name: 中国文明网
+    domains: [wenming.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  yw11:
+    name: 起名网
+    domains: [yw11.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jiangsu:
+    name: 江苏省人民政府网
+    domains: [jiangsu.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  taihainet:
+    name: 台海网
+    domains: [taihainet.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cq:
+    name: 重庆市政府网
+    domains: [cq.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  shejiben:
+    name: 设计本
+    domains: [shejiben.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  cofool:
+    name: 叩富网
+    domains: [cofool.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  yzz:
+    name: 叶子猪游戏网
+    domains: [yzz.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d5068:
+    name: 5068儿童网
+    domains: [5068.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  ycwb:
+    name: 金羊网
+    domains: [ycwb.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  zhcw:
+    name: 中彩网
+    domains: [zhcw.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  haiwainet:
+    name: 海外网
+    domains: [haiwainet.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  court:
+    name: 最高人民法院政务
+    domains: [court.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  xzw:
+    name: 星座屋
+    domains: [xzw.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  bkill:
+    name: 比克尔
+    domains: [bkill.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  wmzhe:
+    name: 完美下载
+    domains: [wmzhe.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  shuajizhijia:
+    name: 刷机之家
+    domains: [shuajizhijia.net]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  dongqiudi:
+    name: 懂球帝App
+    domains: [dongqiudi.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  ccdi:
+    name: 中央纪委监察部
+    domains: [ccdi.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  liebiao:
+    name: 列表网
+    domains: [liebiao.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  d51job:
+    name: 前程无忧
+    domains: [51job.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  gz:
+    name: 广州政府
+    domains: [gz.gov.cn]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]
+  jiwu:
+    name: 吉屋网
+    domains: [jiwu.com]
+    containers: ["#article", "#content", ".article-content", ".content", "article", "main"]

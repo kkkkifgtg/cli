@@ -1,0 +1,15 @@
+# 会话预热：自定义 challenge_type 的 init 会在服务端登记本会话的题目与页序。
+# 注意：init 返回的 page_data 是"页面真正显示的数字"（明文），而 page 接口返回的是
+# 按字体字形编码后的串——两者在登录后的首次 init 上可以互相印证（见 body 规则）。
+site: spiderdemo-font
+rules:
+  - id: 挑战初始化·字体
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    order: 10
+    url: "https://www.spiderdemo.cn/font_anti/api/challenge/init/?challenge_type=font_anti_challenge"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"
+    expect: {json: success, equals: true}
+    store: init

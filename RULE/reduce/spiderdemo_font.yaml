@@ -1,0 +1,21 @@
+# 聚合：跨 100 页求和（四个数字一位不多、一位不少地加起来）。
+site: spiderdemo-font
+rules:
+  - id: 全体求和·字体
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    as: total
+    of: page_numbers
+    op: sum
+  - id: 采齐页数·字体
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    as: pages_done
+    of: current_page
+    op: count
+  - id: 最大页码·字体
+    type: reduce
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    as: max_page
+    of: current_page
+    op: max

@@ -1,0 +1,10 @@
+# JSON 取值样板（接口响应首选：比正则精确、比选择器便宜）
+site: example
+rules:
+  - id: 示例取列表
+    type: json
+    when: {domains: [example.org], path: "^/api/records/"}
+    as: numbers
+    path: page_data                 # 支持 a.b.c、a.b.0.c、a.b[*].c
+    cast: int
+    default: []

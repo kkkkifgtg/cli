@@ -1,0 +1,17 @@
+# 请求体：本题的翻页请求必须由**页面自己的函数**发起。
+# 实测证据（A/B）：同一份 body + 同头 + 同 cookie，
+#   · 外部 curl_cffi 发出 → HTTP 405 "Only protobuf POST requests allowed"
+#   · 页面自己的 apiGetPageData(page) 发出 → HTTP 200，拿到 10 个数字
+# 差别在传输层（TLS/HTTP2 指纹）与页面内部请求逻辑，外部无法复刻。
+# 因此这里声明 engine: page —— 通用能力：调用页面既有取数函数，拿回结果。
+site: spiderdemo-t3
+rules:
+  - id: 翻页走页面自身函数·T3
+    type: body
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/protobuf_challenge/page/"}
+    order: 20
+    engine: page
+    page: "https://www.spiderdemo.cn/authentication/protobuf_challenge/?challenge_type=protobuf_challenge"
+    function: apiGetPageData
+    args: ["{{ vars.page }}", "protobuf_challenge"]
+    warmup: "https://www.spiderdemo.cn/authentication/api/protobuf_challenge/init/?challenge_type=protobuf_challenge"

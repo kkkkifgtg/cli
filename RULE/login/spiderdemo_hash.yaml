@@ -1,0 +1,17 @@
+# 会话引导：账号密码来自环境变量，规则文件里不落任何凭据。
+# hash/symmetry/fsymmetry 三题共用同一套认证挑战会话（题库 url 都指向同一个挑战页）。
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战登录
+    type: login
+    when: {domains: [spiderdemo.cn], path: "^/authentication/"}
+    order: 0
+    url: "https://www.spiderdemo.cn/admin_I/api/auth/login"
+    method: POST
+    kind: api
+    headers:
+      Origin: "https://www.spiderdemo.cn"
+      Referer: "https://www.spiderdemo.cn/admin_I/"
+    json: {username: "{{ env:FLOW_USER }}", password: "{{ env:FLOW_PASS }}"}
+    success: {json: success, truthy: true}
+    store: login

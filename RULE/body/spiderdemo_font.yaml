@@ -1,0 +1,104 @@
+# 本题的考点与陷阱都在"取值"这一层，而引擎里能**读取原始响应并做转换**的唯一位置
+# 是 body 规则的 engine: page —— 它调用规则声明的函数，由函数自己取数并返回 JSON。
+#
+# 关键事实（逐页实测，A/B 已证）：
+#   · 页面把数字用自定义字体渲染。字体是 10 个恒定字形（Font Awesome 数字轮廓），
+#     每页 only 把 cmap 打乱一次，且恒定满足  gid - 1 == 该字形真正表示的数字
+#     （gid 1..10 的轮廓哈希逐页完全一致，顺序即 1,2,3,4,5,6,7,8,9,0）。
+#   · 接口 page_data 是明文串，但它是"按字符码点写进字体"的，也就是页面上显示的是
+#     **解码后**的数字；提交必须用解码值。
+#     证据：同一会话里 page/1 返回的明文串每次不同、字体 cmap 也每次不同，
+#     但按 cmap 解码后恒等于 init 接口的 page_data（明文）。
+#   · A/B：接口明文直接求和 = 5,052,477 → is_correct=false；
+#          按字形解码后求和 = 5,504,821 → is_correct=true（平台 completed 3→4，积分 50→60）。
+#
+# 因此这里调用一个内联函数：取 page 接口 → 解 base64 字体 → 解 cmap →
+# 把每个明文串按 cmap 还原成真正显示的数字。函数带结构自检，字体结构不符预期就抛错，
+# 绝不留"猜一个答案"的口子。
+site: spiderdemo-font
+rules:
+  - id: 翻页并解码字形·字体
+    type: body
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/api/font_anti_challenge/page/"}
+    order: 20
+    method: GET
+    engine: page
+    page: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"
+    function: |
+      (async function (page, ct) {
+        var url = '/font_anti/api/font_anti_challenge/page/' + page + '/?challenge_type=' + encodeURIComponent(ct);
+        var r = await fetch(url, { credentials: 'include' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var j = await r.json();
+        if (!j.success) throw new Error(j.error || 'page api failed');
+        var b64 = String(j.b64Font || '');
+        if (!b64) throw new Error('响应里没有 b64Font');
+        var bin = atob(b64), raw = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i) & 0xff;
+        function u16(b, o) { return (b[o] << 8) | b[o + 1]; }
+        function u32(b, o) { return ((b[o] * 0x1000000) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3]) >>> 0; }
+        var n = u16(raw, 4), tabs = {};
+        for (var k = 0; k < n; k++) {
+          var o = 12 + 16 * k;
+          var tag = String.fromCharCode(raw[o], raw[o + 1], raw[o + 2], raw[o + 3]);
+          var tOff = u32(raw, o + 8), tLen = u32(raw, o + 12);
+          tabs[tag] = raw.subarray(tOff, tOff + tLen);
+        }
+        if (!tabs.cmap) throw new Error('字体缺少 cmap 表');
+        var d = tabs.cmap, nt = u16(d, 2), cm = {};
+        for (var k2 = 0; k2 < nt; k2++) {
+          var off = u32(d, 8 + 8 * k2);
+          if (u16(d, off) !== 4) continue;
+          var segX2 = u16(d, off + 6), seg = segX2 / 2, p = off + 14;
+          var end = [], start = [], delta = [], roff = [];
+          for (var s = 0; s < seg; s++) end.push(u16(d, p + 2 * s));
+          p += segX2 + 2;
+          for (var s1 = 0; s1 < seg; s1++) start.push(u16(d, p + 2 * s1));
+          p += segX2;
+          for (var s2 = 0; s2 < seg; s2++) delta.push((u16(d, p + 2 * s2) << 16) >> 16);
+          p += segX2;
+          var rp = p;
+          for (var s3 = 0; s3 < seg; s3++) roff.push(u16(d, p + 2 * s3));
+          for (var s4 = 0; s4 < seg; s4++) {
+            var hi = Math.min(end[s4], 0xfffe);
+            for (var cp = start[s4]; cp <= hi; cp++) {
+              var g;
+              if (roff[s4] === 0) { g = (cp + delta[s4]) & 0xffff; }
+              else { g = u16(d, rp + 2 * s4 + roff[s4] + 2 * (cp - start[s4])); if (g) g = (g + delta[s4]) & 0xffff; }
+              if (g && cm[cp] === undefined) cm[cp] = g;
+            }
+          }
+        }
+        var digitOf = [];
+        for (var i2 = 0; i2 < 10; i2++) {
+          var gid = cm[0x30 + i2];
+          if (gid === undefined) throw new Error('cmap 缺少数字码点 ' + (0x30 + i2));
+          digitOf.push(gid - 1);
+        }
+        var seen = {};
+        for (var i3 = 0; i3 < 10; i3++) {
+          var dv = digitOf[i3];
+          if (dv < 0 || dv > 9) throw new Error('gid 映射越界');
+          if (seen[dv] !== undefined) throw new Error('gid 映射重复：字体不是打乱 cmap 的结构');
+          seen[dv] = 1;
+        }
+        var out = [], src = j.page_data || [];
+        for (var i4 = 0; i4 < src.length; i4++) {
+          var str = String(src[i4]), t = '';
+          for (var q = 0; q < str.length; q++) {
+            var code = str.charCodeAt(q);
+            if (code < 0x30 || code > 0x39) throw new Error('page_data 含非数字字符');
+            t += String(digitOf[code - 0x30]);
+          }
+          out.push(parseInt(t, 10));
+        }
+        return {
+          success: true,
+          page_data: out,
+          encoded_page_data: src,
+          current_page: j.current_page,
+          total_pages: j.total_pages
+        };
+      })
+    args: ["{{ vars.page }}", "'font_anti_challenge'"]
+    warmup: "https://www.spiderdemo.cn/font_anti/api/challenge/init/?challenge_type=font_anti_challenge"

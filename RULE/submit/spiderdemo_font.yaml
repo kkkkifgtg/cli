@@ -1,0 +1,18 @@
+# 写回：提交解码后的总和（A/B 已证服务端按字形显示的数字判分）。
+# 双闸门——规则 allow: true + 命令行 --allow-write 才会真的发出去。
+site: spiderdemo-font
+rules:
+  - id: 提交总和·字体
+    type: submit
+    when: {domains: [spiderdemo.cn], path: "^/font_anti/font_anti_challenge"}
+    url: "https://www.spiderdemo.cn/font_anti/api/challenge/submit/"
+    method: POST
+    kind: api
+    allow: true
+    headers:
+      Content-Type: "application/json"
+      Referer: "https://www.spiderdemo.cn/font_anti/font_anti_challenge?challenge_type=font_anti_challenge"
+      Origin: "https://www.spiderdemo.cn"
+    json: {challenge_type: "font_anti_challenge", answer: "{{ agg.total }}"}
+    expect: {json: is_correct, equals: true}
+    store: answer

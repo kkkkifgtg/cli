@@ -1,0 +1,7 @@
+secrets/
+.secrets/
+.state/
+.dsh-ops/
+__pycache__/
+*.pyc
+爬虫数据/

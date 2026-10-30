@@ -1,0 +1,34 @@
+# 取值：数字直接来自 page_data（服务端按会话随机下发，不可能离线预测）
+site: spiderdemo-hash
+rules:
+  - id: 认证挑战本页数字
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    as: page_numbers
+    path: page_data
+    cast: int
+    default: []
+  - id: 认证挑战页码回显
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    as: current_page
+    path: current_page
+    cast: int
+  - id: 认证挑战总页数
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    as: total_pages
+    path: total_pages
+    cast: int
+  - id: 认证挑战签名旗标
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    as: sig_ok
+    path: signature_verified
+    default: false
+  - id: 认证挑战加密旗标
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/[a-z]+_challenge/page/"}
+    as: enc_ok
+    path: encryption_verified
+    default: false

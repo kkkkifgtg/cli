@@ -1,0 +1,11 @@
+# page 引擎把页面取数结果转成 JSON 返回；数字在 page_data 里。
+# 页码/总页数不必从响应里取——展开时已知（vars.page），用 reduce of "@vars.page" 统计即可。
+site: spiderdemo-t3
+rules:
+  - id: 本页数字·T3
+    type: json
+    when: {domains: [spiderdemo.cn], path: "^/authentication/api/protobuf_challenge/page/"}
+    as: page_numbers
+    paths: ["page_data", "numbers[*].value", "data.numbers"]
+    cast: int
+    default: []

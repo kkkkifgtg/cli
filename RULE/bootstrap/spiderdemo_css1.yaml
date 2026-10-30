@@ -1,0 +1,13 @@
+# 会话预热：服务端在 init 时登记本会话的题目与页序；没有它，翻页接口直接回 need_init
+site: spiderdemo-css1
+rules:
+  - id: 挑战初始化
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/css_anti/CSS1_challenge/"}
+    order: 10
+    url: "https://www.spiderdemo.cn/css_anti/api/challenge/init/?challenge_type=CSS1_challenge"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/css_anti/CSS1_challenge/"
+    expect: {json: success, equals: true}
+    store: init

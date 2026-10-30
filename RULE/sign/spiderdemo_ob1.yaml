@@ -1,0 +1,19 @@
+# 本题考点：翻页接口要求 sign = hex_md5(timestamp + 页码)，
+# 而那个 hex_md5 是站点自己的混淆实现（非标准 MD5），因此把它作为**数据脚本**调用，
+# 代码层只提供通用的"外部算法签名"能力。timestamp 与签名必须同源：用 bind 固定一次求值。
+site: spiderdemo-ob1
+rules:
+  - id: 翻页签名
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "^/ob/api/ob_challenge1/page/"}
+    order: 0
+    backend: browser                       # 混淆算法在原生页面里执行（沙箱桩件模拟不出同一分支）
+    page: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"
+    script: "_vendor/spiderdemo/ob1_hash.js"   # 保留：local 后端回退时用
+    function: hex_md5
+    bind: {ts: "{{ tsms }}"}
+    args: ["{{ bind.ts }}{{ vars.page }}"]
+    as: sign
+    set_query:
+      sign: "{{ sign.sign }}"
+      timestamp: "{{ bind.ts }}"

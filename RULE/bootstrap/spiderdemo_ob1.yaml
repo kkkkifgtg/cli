@@ -1,0 +1,13 @@
+# 本题的初始化/提交走 /ob/api/challenge/ 通道（与 T1 的 /sec1/ 同构但不同前缀）
+site: spiderdemo-ob1
+rules:
+  - id: 挑战初始化·T2
+    type: bootstrap
+    when: {domains: [spiderdemo.cn], path: "^/ob/ob_challenge1"}
+    order: 10
+    url: "https://www.spiderdemo.cn/ob/api/challenge/init/?challenge_type=ob_challenge1"
+    method: GET
+    kind: api
+    referer: "https://www.spiderdemo.cn/ob/ob_challenge1/?challenge_type=ob_challenge1"
+    expect: {json: success, equals: true}
+    store: init

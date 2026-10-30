@@ -1,0 +1,14 @@
+# 写回动作样板：双闸门（--allow-write + allow: true）才会真的发出去
+site: example
+rules:
+  - id: 示例提交
+    type: submit
+    when: {domains: [example.org]}
+    url: "https://example.org/api/task/submit/"
+    method: POST
+    kind: api
+    allow: true                  # 规则侧闸门
+    headers: {Referer: "{{ entry_url }}"}
+    json: {type: demo, answer: "{{ agg.total }}"}   # 整串单模板保留原类型
+    expect: {json: is_correct, equals: true}
+    store: result

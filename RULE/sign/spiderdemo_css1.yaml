@@ -1,0 +1,13 @@
+# CSS 偏移还原：把"展示块 HTML"交给数据脚本算回真实数字顺序。
+# （原本误写在 RULE/json/ 下——目录名即类型，写错会阻断整棵规则树，已按目录拆分。）
+site: spiderdemo-css1
+rules:
+  - id: 本页数字（CSS 偏移还原）
+    type: sign
+    when: {domains: [spiderdemo.cn], path: "/css_anti/api/CSS1_challenge/page/"}
+    script: "_vendor/spiderdemo-css1/css_offset.js"
+    function: cssOffsets
+    args: ["{{ fields.raw_html | json }}"]
+    as: decoded
+    timeout: 30
+    set_query: {}

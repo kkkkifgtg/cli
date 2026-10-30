@@ -1,0 +1,22 @@
+# 取值：数字直接来自接口 page_data（前端无随机数，不可能离线预测）
+site: spiderdemo-t1
+rules:
+  - id: 本页数字
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/api/challenge/page/"}
+    as: page_numbers
+    path: page_data
+    cast: int
+    default: []
+  - id: 页码回显
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/api/challenge/page/"}
+    as: current_page
+    path: current_page
+    cast: int
+  - id: 服务端总页数
+    type: json
+    when: {domains: [spiderdemo.cn], path: "/api/challenge/page/"}
+    as: total_pages
+    path: total_pages
+    cast: int

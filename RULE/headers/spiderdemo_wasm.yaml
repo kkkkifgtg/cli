@@ -1,0 +1,13 @@
+# 请求塑形：页面里翻页走 jQuery $.ajax(dataType:"json")，浏览器必然带这组头；
+# 补上它们，请求形状与真实前端一致。
+site: spiderdemo-wasm
+enabled: false   # 页面自己会带 X-WASM-* 校验头
+rules:
+  - id: 接口请求头·WASM
+    type: headers
+    when: {domains: [spiderdemo.cn], path: "^/sec1/api/wasm_challenge/page/"}
+    set:
+      X-Requested-With: "XMLHttpRequest"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://www.spiderdemo.cn/sec1/wasm_challenge/?challenge_type=wasm_challenge"
+      Origin: "https://www.spiderdemo.cn"
