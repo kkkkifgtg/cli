@@ -23,7 +23,8 @@ from typing import Any
 import yaml
 from loguru import logger
 
-from . import authflow, browser
+from . import authflow
+from webcore import browser
 
 PROFILE_DIR = Path(__file__).parent.parent / "config" / "site-profiles"
 STATE_DIR = Path(__file__).parent.parent / ".state"

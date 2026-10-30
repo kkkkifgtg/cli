@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .fetch import pick_ua
+from .http import pick_ua
 
 _pw = None
 _browser = None          # channel 模式下的浏览器实例
@@ -116,7 +116,7 @@ def _cookie_specs(cookies: dict | None, url: str) -> list[dict]:
 def browser_html(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
                  allow_captcha: bool | None = True, scroll: bool = False,
                  extra_headers: dict | None = None,
-                 cookies: dict | None = None) -> tuple[int, str]:
+                 cookies: dict | None = None) -> tuple[int, str, list]:
     """渲染页面返回 HTML。CDP 模式接管真实 Edge（带登录态），页面留给用户看。
     scroll=True：滚动到底反复触发懒加载（飞书块编辑器等虚拟化页面）。
     extra_headers/cookies：请求塑形结果——兜底路径与直连路径受同一套规则约束。"""

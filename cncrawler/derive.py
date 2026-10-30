@@ -48,7 +48,7 @@ def run_in_browser(page_url: str, function: str, args: list | None = None,
     （实测同一算法在沙箱里 9e3c…、在真实 Edge 页面里 c5d7…，服务端只认后者）。
     这里把算法交回真实页面执行，输出与服务端期望天然一致。
     """
-    from .browser import js_call
+    from webcore.browser import js_call
     return js_call(page_url, function, args, timeout_ms=max(5000, int(timeout) * 1000),
                    cookies=cookies, extra_headers=extra_headers)
 

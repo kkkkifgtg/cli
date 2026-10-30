@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from urllib.parse import urlsplit
 
 _min_interval: float = 3.0
 _last_hit: dict[str, float] = {}
+_rate_lock = threading.Lock()
 
 
 def configure_rate(interval: float) -> None:
@@ -26,14 +28,19 @@ def rate_limit(url: str) -> None:
     """同主机请求间隔服从泊松过程（指数分布），均值=_min_interval。
 
     固定 sleep 压得住速率、压不掉分布——等间隔本身就是机器人特征。
+    线程安全：锁内只做「预约槽位」（把计划发出时刻写进 _last_hit），sleep 在锁外——
+    并行组的不同主机互不等待，同主机的并发请求自动排队到各自的槽位。
     """
     import random
     host = urlsplit(url).netloc
-    interval = random.expovariate(1.0 / _min_interval) if _min_interval > 0 else 0.0
-    wait = _last_hit.get(host, 0.0) + interval - time.monotonic()
+    now = time.monotonic()
+    with _rate_lock:
+        interval = random.expovariate(1.0 / _min_interval) if _min_interval > 0 else 0.0
+        slot = max(_last_hit.get(host, 0.0) + interval, now)
+        _last_hit[host] = slot
+    wait = slot - time.monotonic()
     if wait > 0:
         time.sleep(wait)
-    _last_hit[host] = time.monotonic()
 
 
 def backoff_sleep(attempt: int, base: float = 1.5) -> None:

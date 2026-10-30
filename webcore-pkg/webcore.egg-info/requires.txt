@@ -1,0 +1,12 @@
+requests
+urllib3
+loguru
+fake-useragent
+charset-normalizer
+
+[browser]
+playwright
+ddddocr
+
+[curl]
+curl_cffi

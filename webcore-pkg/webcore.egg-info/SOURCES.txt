@@ -1,0 +1,10 @@
+pyproject.toml
+webcore/__init__.py
+webcore/browser.py
+webcore/http.py
+webcore/reliability.py
+webcore.egg-info/PKG-INFO
+webcore.egg-info/SOURCES.txt
+webcore.egg-info/dependency_links.txt
+webcore.egg-info/requires.txt
+webcore.egg-info/top_level.txt

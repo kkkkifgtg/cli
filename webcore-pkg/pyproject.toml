@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "webcore"
+version = "0.1.0"
+description = "站点无关的网页通用内核：HTTP 请求内核 / 浏览器驱动 / 可靠性底座（搜索CLI 与 cncrawler 共用）"
+requires-python = ">=3.10"
+dependencies = [
+    "requests",
+    "urllib3",
+    "loguru",
+    "fake-useragent",
+    "charset-normalizer",
+]
+
+[project.optional-dependencies]
+# TLS 画像（可选，缺失时自动退回 requests）
+curl = ["curl_cffi"]
+# 浏览器兜底（可选）
+browser = ["playwright", "ddddocr"]
+
+[tool.setuptools]
+packages = ["webcore"]

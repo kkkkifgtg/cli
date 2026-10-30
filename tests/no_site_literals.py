@@ -21,6 +21,7 @@ except Exception:
     pass
 
 PKG = Path(__file__).resolve().parents[1] / "cncrawler"
+WEBCORE_PKG = Path(__file__).resolve().parents[1] / "webcore-pkg" / "webcore"
 
 # 规则引擎核心：出现任何站点字面量即失败
 CLEAN_MODULES = {"rules.py", "flow.py", "derive.py", "protobuf.py", "zerowidth.py"}
@@ -32,15 +33,9 @@ LEGACY_BASELINE: dict[str, set[str]] = {
     "edge_cookies.py": {"163.com", "baidu.com", "feishu.cn", "people.com.cn",
                         "thepaper.cn", "weixin.qq.com"},
     "extract.py": {"jjwxc.com", "jjwxc.net", "my.feishu.cn", "report.metaso.cn"},
-    "fetch.py": {"metaso.cn", "mp.weixin.qq.com", "report.metaso.cn", "semrush.com",
-                 "xinhuanet.com"},
+    "fetch.py": {"metaso.cn", "mp.weixin.qq.com", "report.metaso.cn"},
     "output.py": {"mrdx.cn"},
     "pools.py": {"www.baidu.com"},
-    "search.py": {"baidu.com", "baike.baidu.com", "chat.baidu.com", "e.baidu.com",
-                  "haokan.baidu.com", "image.baidu.com", "map.baidu.com", "news.baidu.com",
-                  "pan.baidu.com", "passport.baidu.com", "tieba.baidu.com", "top.baidu.com",
-                  "video.baidu.com", "wenku.baidu.com", "www.163.com", "www.baidu.com",
-                  "zhidao.baidu.com"},
     "__main__.py": {"app.thepaper.cn", "baike.baidu.com", "finance.sina.com.cn",
                     "news.sina.com.cn", "sina.com", "sina.com.cn", "thepaper.cn",
                     "www.thepaper.cn"},
@@ -117,6 +112,16 @@ def main() -> int:
                   + "，请同步从 LEGACY_BASELINE 删掉")
         else:
             print("PASS  " + py.name + "：与冻结基线一致（" + str(len(found)) + " 项遗留）")
+    # webcore（共用内核）：零容忍——站点知识一律经钩子注入，内核自己必须干净
+    if WEBCORE_PKG.is_dir():
+        for py in sorted(WEBCORE_PKG.glob("*.py")):
+            found = scan_file(py.read_text(encoding="utf-8"))
+            if found:
+                fails.append("webcore/" + py.name + "（共用内核）出现站点字面量：" + "、".join(sorted(found)))
+            else:
+                print("PASS  webcore/" + py.name + "：零站点字面量")
+    else:
+        print("WARN  未发现 webcore 包目录")
     js_fails, js_n = scan_js_assets()
     fails += js_fails
     if not js_n:

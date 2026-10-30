@@ -94,8 +94,8 @@ def _mirror_images(md_text: str, site_dir: Path) -> str:
         if url in seen:
             return seen[url]
         try:
-            from .fetch import session
-            from .reliability import rate_limit
+            from webcore.http import session
+            from webcore.reliability import rate_limit
             rate_limit(url)
             resp = session().get(url, timeout=(3, 30))
             resp.raise_for_status()

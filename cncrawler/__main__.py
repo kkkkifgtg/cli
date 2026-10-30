@@ -2,7 +2,6 @@
 
   python -m cncrawler grab <url>...            A 模式：任意 URL 单篇抓取
   python -m cncrawler baike <词条名|URL>...     百度百科（词条名自动拼链接）
-  python -m cncrawler search <关键词>           B 模式：百度新闻/网易新闻搜索
   python -m cncrawler crawl <列表页url>         C 模式：通用列表页批量抓取
   python -m cncrawler rss <feedurl|opml路径>    RSS/OPML 订阅源批量抓取
   python -m cncrawler flow <url>                D 模式：规则驱动流水线（RULE/ 定义怎么做）
@@ -22,8 +21,7 @@ from loguru import logger
 from .extract import extract
 from .fetch import fetch_url
 from .output import ensure_root, save
-from .reliability import Checkpoint, FingerprintStore, backoff_sleep, configure_rate
-from .search import SEARCHERS
+from webcore.reliability import Checkpoint, FingerprintStore, backoff_sleep, configure_rate
 
 try:  # Windows GBK 控制台兜底
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -63,7 +61,7 @@ def process_url(url: str, args, root, *, referer: str | None = None,
         fp.add(url)
         return False
     if args.keep_raw:
-        from .reliability import save_raw
+        from webcore.reliability import save_raw
         save_raw(root, url, fetched.html)
     article = extract(fetched)
     if not article.ok:
@@ -112,21 +110,6 @@ def cmd_baike(args) -> int:
     urls = [u if u.startswith("http") else f"https://baike.baidu.com/item/{quote(u)}"
             for u in args.lemmas]
     _run_batch(urls, args, root, f"baike-{args.delay}")
-    return 0
-
-
-def cmd_search(args) -> int:
-    root = ensure_root()
-    sites = [s.strip() for s in args.site.split(",") if s.strip() in SEARCHERS]
-    if not sites:
-        logger.error("--site 只支持 {}", "、".join(SEARCHERS))
-        return 2
-    for site in sites:
-        name, searcher = SEARCHERS[site]
-        logger.info("[搜索] {}：{}", name, args.keyword)
-        urls = searcher(args.keyword, args.limit)
-        logger.info("[结果] 候选 {} 条", len(urls))
-        _run_batch(urls, args, root, f"search-{site}")
     return 0
 
 
@@ -387,12 +370,6 @@ def main(argv: list[str] | None = None) -> int:
     baike.add_argument("lemmas", nargs="+")
     baike.set_defaults(func=cmd_baike)
 
-    search = sub.add_parser("search", help="B 模式：关键词搜索并批量抓取")
-    search.add_argument("keyword")
-    search.add_argument("--site", default="baidu", help="baidu / netease 或逗号组合（默认 baidu）")
-    search.add_argument("--limit", type=int, default=5, help="每渠道抓取条数（默认 5）")
-    search.set_defaults(func=cmd_search)
-
     crawl = sub.add_parser("crawl", help="C 模式：通用列表页批量抓取")
     crawl.add_argument("url", help="列表页 URL")
     crawl.add_argument("--match", default=None, help="文章链接的正则过滤（默认限同域）")
@@ -431,7 +408,8 @@ def main(argv: list[str] | None = None) -> int:
     _setup_logging(args)
     configure_rate(args.delay)
 
-    from . import browser, pools, flow, rules as rule_engine  # flow 导入即注册流水线规则类型
+    from webcore import browser
+    from . import pools, flow, rules as rule_engine  # flow 导入即注册流水线规则类型
     rule_engine.use_rule_file(getattr(args, "rules", None))
     rule_engine.filter_sites(getattr(args, "site", None))
     if args.proxy:

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import requests
 
-from .reliability import rate_limit
+from webcore.reliability import rate_limit
 
 
 class ProxyPool:

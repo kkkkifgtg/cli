@@ -1,0 +1,15 @@
+Metadata-Version: 2.4
+Name: webcore
+Version: 0.1.0
+Summary: 站点无关的网页通用内核：HTTP 请求内核 / 浏览器驱动 / 可靠性底座（搜索CLI 与 cncrawler 共用）
+Requires-Python: >=3.10
+Requires-Dist: requests
+Requires-Dist: urllib3
+Requires-Dist: loguru
+Requires-Dist: fake-useragent
+Requires-Dist: charset-normalizer
+Provides-Extra: curl
+Requires-Dist: curl_cffi; extra == "curl"
+Provides-Extra: browser
+Requires-Dist: playwright; extra == "browser"
+Requires-Dist: ddddocr; extra == "browser"

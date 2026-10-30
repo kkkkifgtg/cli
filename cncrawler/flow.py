@@ -19,7 +19,7 @@ from loguru import logger
 
 from . import rules as R
 from .extract import site_cfg_for
-from .reliability import Checkpoint, backoff_sleep, save_raw
+from webcore.reliability import Checkpoint, backoff_sleep, save_raw
 from .rules import Rule, base_context, render, rule_type
 
 WORKDIR = Path(__file__).parent.parent / ".state"
@@ -117,7 +117,7 @@ def _group(m, spec: Any) -> str:
            "会话引导：向认证接口发一次请求，成功后按域保存会话 Cookie 供后续请求使用",
            ("url", "method", "json", "data", "headers", "kind", "success", "cookie_required", "store"))
 def _h_login(rule: Rule, ctx: dict) -> dict:
-    from .fetch import NET_ERRORS, generic_request
+    from webcore.http import NET_ERRORS, generic_request
 
     p = rule.params
     url = str(render(p.get("url") or ctx["url"], ctx))
@@ -167,7 +167,7 @@ def _h_login(rule: Rule, ctx: dict) -> dict:
            ("url", "method", "json", "data", "headers", "kind", "referer", "expect", "store",
             "response_proto"))
 def _h_bootstrap(rule: Rule, ctx: dict) -> dict:
-    from .fetch import NET_ERRORS, generic_request
+    from webcore.http import NET_ERRORS, generic_request
 
     p = rule.params
     url = str(render(p.get("url") or ctx["url"], ctx))
@@ -409,7 +409,7 @@ def _h_css(rule: Rule, item: dict) -> Any:
            "按 schema 解 protobuf 二进制响应（.proto 作为规则数据；支持嵌套/repeated）",
            ("as", "schema", "message", "path", "cast", "default"))
 def _h_proto(rule: Rule, item: dict) -> Any:
-    from .fetch import text_to_body
+    from webcore.http import text_to_body
     from .protobuf import ProtoError, decode
 
     p = rule.params
@@ -593,7 +593,7 @@ def _h_reduce(rule: Rule, ctx: dict) -> Any:
            ("url", "method", "json", "data", "headers", "kind", "allow", "expect", "store",
             "proto", "response_proto"))
 def _h_submit(rule: Rule, ctx: dict, allow_write: bool) -> dict:
-    from .fetch import NET_ERRORS, generic_request
+    from webcore.http import NET_ERRORS, generic_request
 
     p = rule.params
     if not allow_write:
@@ -667,7 +667,7 @@ def _encode_proto_body(spec: Any, ctx: dict) -> bytes:
 def _parse_body(text: str, spec: Any) -> Any:
     """响应解析：给了 protobuf schema 就按它解，否则按 JSON 解（失败保留原文）。"""
     if spec:
-        from .fetch import text_to_body
+        from webcore.http import text_to_body
         from .protobuf import decode
         try:
             return decode(_resolve_schema(spec.get("schema")),
@@ -686,7 +686,7 @@ def _warmup_page(ctx: dict) -> None:
     只在首次进入 page 引擎时做一次；页面实例按 URL 复用，所以后续条目不会重复 init。
     """
     from . import rules as _R
-    from .browser import fetch_in_page
+    from webcore.browser import fetch_in_page
 
     url = ctx.get("req_warmup")
     page = ctx.get("req_page")
@@ -864,7 +864,8 @@ def fetch_item(url: str, ctx: dict, *, no_browser: bool):
     规格里出现一次，不存在"先按 GET 发一遍、规则再补一次"的双重求值问题。
     """
     from . import rules as R2
-    from .fetch import Fetched, fetch_url, generic_request
+    from webcore.http import Fetched, generic_request
+    from .fetch import fetch_url
 
     base_headers = {}
     spec = R2.build_request_spec(url, base_headers, kind="detail", ctx=ctx, caller=ctx)
@@ -877,8 +878,8 @@ def fetch_item(url: str, ctx: dict, *, no_browser: bool):
         # 站点要求的参数由它自己的前端函数生成，外部无法复刻（签名读宿主特征、加密带会话态）。
         # 通用解：让页面里那个函数自己去发请求，我们只取回结果。
         from . import rules as _R2
-        from .browser import call_page_fetcher
-        from .fetch import Fetched
+        from webcore.browser import call_page_fetcher
+        from webcore.http import Fetched
         page = str(render_page(ctx.get("req_page") or ctx.get("referer") or url))
         func = str(ctx["req_page_function"])
         raw_args = ctx.get("req_page_args") or [url, (ctx.get("vars") or {}).get("page")]
@@ -893,8 +894,8 @@ def fetch_item(url: str, ctx: dict, *, no_browser: bool):
     if str(ctx.get("req_engine") or "").lower() == "browser":
         # 站点在传输层（TLS/HTTP2 指纹）判爬虫时，只有"请求真的从浏览器里发出"才算数：
         # 用页面内的 fetch 发同一份规格，响应体（含二进制）原样带回。
-        from .fetch import Fetched
-        from .browser import fetch_in_page
+        from webcore.http import Fetched
+        from webcore.browser import fetch_in_page
         status, text, headers = fetch_in_page(
             ctx.get("referer") or url, spec.url, method=spec.method,
             headers=spec.headers, body=spec.body_bytes or spec.json_body or spec.data_body,

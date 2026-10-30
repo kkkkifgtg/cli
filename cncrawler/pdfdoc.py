@@ -35,14 +35,14 @@ def extract(source: str | Path, *, pages: tuple[int, int] | None = None,
     """
     src = str(source)
     if src.startswith(("http://", "https://")):
-        from .fetch import NET_ERRORS, generic_request
+        from webcore.http import NET_ERRORS, generic_request
         try:
             status, body, headers, _ = generic_request("GET", src, kind="detail")
         except NET_ERRORS as e:
             raise PdfError("PDF 下载失败：" + repr(e)) from e
         if status >= 400:
             raise PdfError("PDF 下载失败：HTTP " + str(status))
-        from .fetch import text_to_body
+        from webcore.http import text_to_body
         raw = text_to_body(body)
     else:
         p = Path(src)

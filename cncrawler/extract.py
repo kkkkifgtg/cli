@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlparse
 import yaml
 from bs4 import BeautifulSoup, Comment, Declaration, Doctype, NavigableString, ProcessingInstruction, Tag
 
-from .fetch import Fetched, is_text_payload
+from webcore.http import Fetched, is_text_payload
 
 _HERE = Path(__file__).parent
 

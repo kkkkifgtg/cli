@@ -62,7 +62,7 @@ def dpapi_unprotect(data: bytes) -> bytes:
 # ---------- CDP 读取实时 Cookie ----------
 
 def _edge_exe() -> str | None:
-    from .browser import EDGE_PATHS
+    from webcore.browser import EDGE_PATHS
     return next((p for p in EDGE_PATHS if Path(p).exists()), None)
 
 
@@ -78,7 +78,7 @@ def dump_cookies_via_cdp() -> list[dict]:
     零干扰原则（2026-10-05 用户确认）：绝不强制关闭正在运行的 Edge；
     调用方须先检查 edge_running()，运行中则跳过本次同步。
     """
-    from .browser import _free_port, _start_pw
+    from webcore.browser import _free_port, _start_pw
 
     exe = _edge_exe()
     if not exe:

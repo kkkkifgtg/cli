@@ -74,7 +74,7 @@ def fidelity(kept_text: str, original_html: str) -> dict:
 
 
 def _screenshot(url: str) -> str:
-    from . import browser
+    from webcore import browser
     pw = browser._start_pw()
     b = browser._launch_channel()
     page = b.new_page(locale="zh-CN", viewport={"width": 900, "height": 1400})
