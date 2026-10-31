@@ -43,7 +43,9 @@ def run_site(platform: str, query: str, *, limit: int = 0, tw=None,
     n = int(limit or spec.default_limit or 20)
     res: EngineResult = fetch_one(spec, query, limit=n, tw=tw, store=store,
                                   book=BOOK)
-    merged = merge([res], limit=limit, tw=tw)
+    from .merge import site_of
+    merged = merge([res], limit=limit, tw=tw,
+                   engine_sites={spec.id: site_of(spec.endpoint)} if spec.endpoint else {})
     elapsed = int((time.monotonic() - t0) * 1000)
     payload = build_payload("site", query, tw.raw if tw else "", [res], merged,
                             elapsed_ms=elapsed,

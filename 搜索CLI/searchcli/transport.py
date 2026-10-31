@@ -159,8 +159,9 @@ def http_send(spec: EngineSpec, url: str, *, headers: dict | None = None,
     params: dict = {}
     body = json_body
     if key:
-        if spec.key_in == "header" and spec.key_name:
-            h[spec.key_name] = spec.key_scheme.replace("{key}", key)
+        if spec.key_in == "header":
+            # key_name 缺省时用 Authorization（多数 JSON API 的惯例）
+            h[spec.key_name or "Authorization"] = spec.key_scheme.replace("{key}", key)
         elif spec.key_in == "query" and spec.key_name:
             params[spec.key_name] = key
         elif spec.key_in == "body" and spec.key_name and isinstance(body, dict):

@@ -117,14 +117,32 @@ def fetch_one(spec: EngineSpec, query: str, *, limit: int,
     if need_key and ring is None:
         return EngineResult(spec.id, False, status="skipped", detail="no-key",
                             elapsed_ms=_elapsed())
+    # 三种凭证模式：
+    #   none            —— 无 key 可用，纯匿名
+    #   anonymous_first —— 免 key 档优先（共识：免费匿名额度优先，用尽再切 Key）
+    #   key_only        —— 必须带 key
+    if ring is None:
+        mode = "none"
+    elif spec.anonymous_ok:
+        mode = "anonymous_first"
+    else:
+        mode = "key_only"
 
     key_index = 0        # 用第几把 key（拉黑后自动跳到下一把）
     keys_used = 0
     attempt = 0          # transient 同引擎重试计数
     last_kind = UNKNOWN
     last_detail = ""
+    anonymous_used = False
+    stall = 0
     while True:
-        key = ring.peek(key_index) if ring is not None else None
+        if mode == "none":
+            key = None
+        elif mode == "key_only":
+            key = ring.peek(key_index) if ring is not None else None
+        else:
+            # anonymous_first：先匿名，匿名报额度后才切 key
+            key = None if not anonymous_used else (ring.peek(key_index) if ring else None)
         try:
             cands, time_applied = execute_once(spec, query, limit=limit, tw=tw,
                                                key=key, allow_browser=allow_browser)
@@ -141,6 +159,19 @@ def fetch_one(spec: EngineSpec, query: str, *, limit: int,
             kind = e.kind or classify.classify(status=e.status, body=e.body,
                                                quota_markers=spec.quota_markers)
             last_kind, last_detail = kind, str(e)[:200]
+            if kind in (QUOTA, AUTH) and key is None and mode == "anonymous_first":
+                # 匿名额度用尽 → 切到 Key 模式（共识：额度耗尽换 Key/引擎，匿名先试）
+                if anonymous_used:
+                    # 已经从匿名切到 key 模式过一次了，仍然无 key 可用 → 引擎级冷却并退出
+                    book.penalize(spec.id, kind)
+                    break
+                anonymous_used = True
+                attempt = 0
+                if ring is not None and ring.remaining > 0:
+                    key_index = 0
+                    continue
+                book.penalize(spec.id, kind)
+                break
             if kind in (QUOTA, AUTH) and ring is not None and key is not None:
                 ring.burn(key)
                 keys_used += 1

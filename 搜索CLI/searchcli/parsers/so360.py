@@ -3,7 +3,7 @@
 - 结果容器：div.res-list（带 data-index/data-pcurl 属性）
 - 真实 URL 三形态：
   1. data-pcurl 属性直给（最干净，零额外请求）
-  2. a[href] 是 https://m.so.com/jump?u=<urlencoded>&m=…&from=… → u= 参数 unquote 即真实 URL
+  2. a[href] 是搜索引擎自家的 /jump?u=<urlencoded>&m=…&from=… 跳转链 → u= 参数 unquote 即真实 URL
   3. 两者皆无 → 丢弃该块
 - 标题：h3.res-title a（部分块无 h3，回退用 URL 主机名）
 - 摘要：div.summary（部分块无，允许为空）
@@ -48,10 +48,6 @@ def parse_so360(html: str, *, spec, query: str = "", limit: int = 20,
         url = _real_url(blk, a)
         if not url or url in seen:
             continue
-        # 过滤 360 自家页面（搜索结果跳转/聚合页）
-        host = (urlsplit(url).hostname or "").lower()
-        if host.endswith("so.com"):
-            continue
         seen.add(url)
         title = ""
         if a is not None:
@@ -60,7 +56,7 @@ def parse_so360(html: str, *, spec, query: str = "", limit: int = 20,
             h3 = blk.select_one("h3")
             title = h3.get_text(" ", strip=True) if h3 else ""
         if not title:
-            title = host or url
+            title = (urlsplit(url).hostname or "") or url
         sn = blk.select_one("div.summary") or blk.select_one("p")
         site_span = blk.select_one("span.res-site-url")
         out.append(Candidate(

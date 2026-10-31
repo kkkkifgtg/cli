@@ -42,9 +42,21 @@ class KeyRing:
             return None
 
     def peek(self, index: int) -> str | None:
-        """按序号取（不推进游标），用于顺序轮换断言。"""
-        avail = [k for k in self._keys if k not in self._burned]
-        return avail[index] if 0 <= index < len(avail) else None
+        """取「原始第 index 把起、向后找第一把尚未拉黑的」key（不推进游标）。
+
+        index 随拉黑递增（0→1→2），对应「原始位置」：burn 掉第一把后
+        index=1 直接取原始第 2 把。若改成「未拉黑的第 index 把」，burn 后
+        序号会前移，导致又拿到已拉黑的那把——请求重复打在坏 key 上。
+        全部拉黑时返回 None，调用方据此结束轮换。
+        """
+        n = len(self._keys)
+        i = max(0, index)
+        while i < n:
+            k = self._keys[i]
+            if k not in self._burned:
+                return k
+            i += 1
+        return None
 
     def burn(self, key: str) -> None:
         with self._lock:

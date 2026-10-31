@@ -51,17 +51,25 @@ def site_of(url: str) -> str:
     return ".".join(parts[-2:]) if len(parts) >= 2 else host
 
 
-def dedupe(results) -> list[Candidate]:
-    """跨引擎结果按归一 URL 合并：seen_in 并集、title/snippet 取最长非空、rank 取最优。"""
+def dedupe(results, engine_sites: dict[str, str] | None = None) -> list[Candidate]:
+    """跨引擎结果按归一 URL 合并：seen_in 并集、title/snippet 取最长非空、rank 取最优。
+
+    engine_sites：{引擎id: 该引擎自家站点(eTLD+1)}——搜索引擎的导航/聚合/跳转页
+    不该进候选（如 360 的自家视频聚合页）。这是通用规则，不含任何站点字面量。
+    """
+    engine_sites = engine_sites or {}
     buckets: dict[str, Candidate] = {}
     order: list[str] = []
     for res in results:
         if not res.ok:
             continue
+        own_site = engine_sites.get(res.engine, "")
         for rank, c in enumerate(res.candidates, 1):
             key = c.normalized or normalize_url(c.url)
             if not key:
                 continue
+            if own_site and (c.site or site_of(key)) == own_site:
+                continue  # 引擎自家页面：导航/聚合/跳转，剔除
             if key not in buckets:
                 c.normalized = key
                 c.site = c.site or site_of(key)
@@ -125,9 +133,10 @@ def filter_by_time(cands: list[Candidate], tw) -> list[Candidate]:
     return out
 
 
-def merge(results, *, limit: int = 0, tw=None) -> list[Candidate]:
+def merge(results, *, limit: int = 0, tw=None,
+          engine_sites: dict[str, str] | None = None) -> list[Candidate]:
     """完整管线：去重 → 时间过滤 → 排序 → 站点轮转 →（limit>0 才截断）。"""
-    cands = dedupe(results)
+    cands = dedupe(results, engine_sites=engine_sites)
     cands = filter_by_time(cands, tw)
     cands = rank_sort(cands)
     cands = rotate_by_site(cands)

@@ -89,7 +89,9 @@ def cmd_search(args) -> int:
         else:
             logger.warning("[{}] 失败（{}）：{}", r.engine, r.failure, r.detail[:80])
 
-    merged = merge(results, limit=args.limit, tw=tw)
+    from .merge import site_of
+    engine_sites = {i: site_of(s.endpoint) for i, s in specs.items() if s.endpoint}
+    merged = merge(results, limit=args.limit, tw=tw, engine_sites=engine_sites)
     elapsed = int((time.monotonic() - t0) * 1000)
     payload = build_payload("search", args.query, args.time or "", results, merged,
                             cache_state="bypassed" if args.no_cache else "miss",
