@@ -18,8 +18,6 @@ python -m cncrawler grab "https://m.thepaper.cn/detail/34200921"
 # 百度百科：词条名或 URL 都行
 python -m cncrawler baike 量子计算
 
-# B 模式：关键词搜索（百度新闻 / 网易新闻）
-python -m cncrawler search 人工智能 --site baidu --limit 5
 
 # C 模式：通用列表页批量抓取（--match 正则过滤文章链接）
 python -m cncrawler crawl "http://finance.people.com.cn/index.html" --max 10
@@ -76,17 +74,50 @@ H:\date\爬虫数据\<源站中文名>\<抓取日期>\<HHMMSS-标题>.md     ←
 
 去重：`.state/fingerprints.json` 全局 URL 指纹；断点续爬：批量任务中断后重跑自动跳过已完成条目。
 
+## 搜索引擎（独立程序 searchcli）
+
+代码在 `搜索CLI`（与 `cncrawler` 并列，只依赖共用内核 `webcore`）：
+
+```bash
+cd "H:\date\爬虫CLI"
+python -m searchcli search "关键词"                 # 通用搜索：并行组 + AI 串行组
+python -m searchcli search "关键词" --time 3d        # 时间过滤（day/week/month/year、3d/2mo、2026-01-01）
+python -m searchcli search "关键词" --engine bing    # 点名引擎（可逗号组合）
+python -m searchcli find pypi requests               # 垂直源直查（31 个）
+python -m searchcli site github dsh                  # 平台站内搜索（8 个）
+python -m searchcli engines                          # 列出全部引擎与分组
+```
+
+**职责边界**：searchcli 只出候选（URL + 标题 + 摘要 + 命中引擎，stdout 纯 JSON），**不抓正文**；正文由 `python -m cncrawler grab "<URL>"` 取。旧的 `python -m cncrawler search` 已删除。
+
+**引擎分组**：
+- **并行组**（免 key 无限量，同时发）：bing、搜狗、360
+- **AI 串行组**（有额度限制，一次只发一个，第一个成功即止）：anysearch → exa → tavily → keenable → firecrawl → parallel；还支持 searxng（公共实例实测不可达，默认降为显式档）
+- **显式指定档**（只在 `--engine` 点名时用）：ddg、serpbase、you、perplexity、kimi、serply、jina、tinyfish
+
+**失败六分类**（额度/鉴权 → 该引擎本进程冷却；反爬 → 60 秒；超时/5xx/429 → 同引擎重试一次；解析失败/0 条 → 换下一个不冷却）。引擎额度耗尽**换引擎**（不是换同一引擎的下一把 key）；同引擎多 key 先在引擎内轮换。搜索永不因单个引擎故障而失败。
+
+**配置化**：引擎知识全在 `搜索CLI/config/engines/<引擎id>.yaml`（端点/参数/时间过滤映射/凭证需求/解析方式），垂直源在 `config/vertical/`、平台源在 `config/platform/`。代码零站点字面量，由 `搜索CLI/tests/no_site_literals.py` 把关。
+
+**凭据**：`.secrets/search-credentials.json`（引擎名 → key 列表，环境变量可覆盖），不进代码/文档/版本库。
+
 ## 架构
 
 ```
+webcore-pkg/webcore/  # 共用内核（搜索CLI 与爬虫共用，站点无关）
+├── http.py          # 请求内核：直连/壳页判定/浏览器兜底/钩子注入
+├── browser.py       # Edge 原生驱动 / CDP 接管 / stealth / 验证码
+└── reliability.py   # 主机级限速 / 断点 / 指纹去重 / 原始响应回放
+
+搜索CLI/              # 独立搜索引擎（只出候选，不抓正文）
+├── searchcli/       # 调度：并行组/串行组/六分类冷却/合并去重/缓存
+└── config/engines/  # 一引擎一 YAML（引擎知识唯一居所）
+
 cncrawler/
-├── fetch.py         # Session+Retry+HeadersBuilder+UA轮换+编码修复链
-├── browser.py       # Edge 原生驱动（channel="msedge"）/ CDP 接管 / stealth / ddddocr
 ├── extract.py       # sources.yaml 驱动 + 微信/百科适配器 + 通用最大文本块启发式
-├── reliability.py   # 主机级限速 / 断点续爬 / 指纹去重 / 原始响应可重放
 ├── pools.py         # 代理池 / Cookie 池
 ├── rss.py           # RSS/Atom/OPML 解析
-├── search.py        # 百度新闻（mu 属性直取源站 URL）/ 网易搜索
+├── fetch.py         # 站点特例层：lark/metaso 通道 + engine 分派 + 微信 UA + webcore 钩子接线
 ├── output.py        # 双轨落盘（md 全文 + json 元数据），中文名目录
 ├── rules.py         # 规则引擎内核：类型注册表 / 阶段 / when 条件匹配 / 模板求值 / 请求塑形入口
 ├── flow.py          # 规则驱动流水线：D 模式编排与产物落盘
