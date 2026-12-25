@@ -11,11 +11,32 @@ from __future__ import annotations
 
 import socket
 import subprocess
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .http import pick_ua
+
+# Playwright 同步 API 绑定创建它的线程：--workers>1 时兜底可能落到任意 worker 线程，
+# 直接用模块级 _browser 会跨线程使用同一 playwright 对象（崩溃/卡死）。
+# 所有浏览器操作统一投递到这一个专用线程，签名与返回值不变。
+_browser_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wc-browser")
+_browser_tid: int | None = None
+
+
+def _on_browser_thread(fn, *args, **kwargs):
+    """在当前线程就是浏览器线程时直接执行，否则投递并等结果。"""
+    if threading.get_ident() == _browser_tid:
+        return fn(*args, **kwargs)
+
+    def _task():
+        global _browser_tid
+        _browser_tid = threading.get_ident()
+        return fn(*args, **kwargs)
+
+    return _browser_executor.submit(_task).result()
 
 _pw = None
 _browser = None          # channel 模式下的浏览器实例
@@ -113,10 +134,10 @@ def _cookie_specs(cookies: dict | None, url: str) -> list[dict]:
             for k, v in cookies.items()]
 
 
-def browser_html(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
-                 allow_captcha: bool | None = True, scroll: bool = False,
-                 extra_headers: dict | None = None,
-                 cookies: dict | None = None) -> tuple[int, str, list]:
+def _browser_html_sync(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
+                       allow_captcha: bool | None = True, scroll: bool = False,
+                       extra_headers: dict | None = None,
+                       cookies: dict | None = None) -> tuple[int, str, list]:
     """渲染页面返回 HTML。CDP 模式接管真实 Edge（带登录态），页面留给用户看。
     scroll=True：滚动到底反复触发懒加载（飞书块编辑器等虚拟化页面）。
     extra_headers/cookies：请求塑形结果——兜底路径与直连路径受同一套规则约束。"""
@@ -167,6 +188,16 @@ def browser_html(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
     finally:
         if not cdp:
             page.close()  # CDP 页面留给用户看
+
+
+def browser_html(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
+                 allow_captcha: bool | None = True, scroll: bool = False,
+                 extra_headers: dict | None = None,
+                 cookies: dict | None = None) -> tuple[int, str, list]:
+    """渲染页面（公开入口）：统一在浏览器专用线程执行，线程安全。"""
+    return _on_browser_thread(_browser_html_sync, url, timeout_ms=timeout_ms, cdp=cdp,
+                              allow_captcha=allow_captcha, scroll=scroll,
+                              extra_headers=extra_headers, cookies=cookies)
 
 
 def _scroll_to_render(page, max_rounds: int = 15, stable_limit: int = 2) -> None:
@@ -507,11 +538,18 @@ def page_readiness(page_url: str, *, cookies: dict | None = None,
     return {"url": page_url, "samples": samples, "best": best, "verdict": verdict}
 
 
-def page_eval_any(page_url: str, expr: str, *, cookies: dict | None = None,
-                  timeout_ms: int = 45000):
+def _page_eval_any_sync(page_url: str, expr: str, *, cookies: dict | None = None,
+                        timeout_ms: int = 45000):
     """在页面上执行任意表达式（异步也可）。供规则驱动的高级场景/诊断使用。"""
     page = _ensure_page(page_url, cookies=cookies, timeout_ms=timeout_ms)
     return _eval_with_reload(page_url, page, str(expr), cookies=cookies, timeout_ms=timeout_ms)
+
+
+def page_eval_any(page_url: str, expr: str, *, cookies: dict | None = None,
+                  timeout_ms: int = 45000):
+    """页面求值（公开入口）：与 browser_html 共用同一个浏览器专用线程。"""
+    return _on_browser_thread(_page_eval_any_sync, page_url, expr,
+                              cookies=cookies, timeout_ms=timeout_ms)
 
 
 def page_workers(page_url: str, *, cookies: dict | None = None,
@@ -531,7 +569,7 @@ def page_workers(page_url: str, *, cookies: dict | None = None,
     return list(page_eval_any(page_url, expr, cookies=cookies, timeout_ms=timeout_ms) or [])
 
 
-def close_browser() -> None:
+def _close_browser_sync() -> None:
     global _pw, _browser, _cdp_context, _cdp_proc
     for obj in (_browser,):
         try:
@@ -548,3 +586,11 @@ def close_browser() -> None:
         except Exception:
             pass
     _pw = _browser = _cdp_context = _cdp_proc = None
+
+
+def close_browser() -> None:
+    """关闭浏览器（公开入口）：投递到浏览器线程执行，避免跨线程 stop Playwright。"""
+    try:
+        _on_browser_thread(_close_browser_sync)
+    except Exception:
+        pass

@@ -123,6 +123,7 @@ class Checkpoint:
         self.done: set[str] = set()
         self._dirty = 0
         self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
         if path.exists():
             try:
                 self.done = set(json.loads(path.read_text(encoding="utf-8")))
@@ -143,9 +144,11 @@ class Checkpoint:
                 return
             snapshot = sorted(self.done)
             self._dirty = 0
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with self._flush_lock:  # 多线程同时到阈值时只让一个真正写盘，且不共用 .tmp
+            tmp = self.path.with_name(
+                f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
 
     def is_done(self, key: str) -> bool:
         return key in self.done
@@ -161,6 +164,7 @@ class FingerprintStore:
         self.seen: set[str] = set()
         self._dirty = 0
         self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
         if path.exists():
             try:
                 self.seen = set(json.loads(path.read_text(encoding="utf-8")))
@@ -194,9 +198,11 @@ class FingerprintStore:
                 return
             snapshot = sorted(self.seen)
             self._dirty = 0
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(snapshot), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with self._flush_lock:
+            tmp = self.path.with_name(
+                f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(snapshot), encoding="utf-8")
+            os.replace(tmp, self.path)
 
 
 def save_raw(root: Path, url: str, html: str) -> Path:

@@ -74,6 +74,8 @@ class CookiePool:
     def __init__(self, path: str | None):
         self.path = Path(path) if path else None
         self.data: dict = {}
+        self._lock = threading.RLock()
+        self._persist_lock = threading.Lock()
         if self.path and self.path.exists():
             try:
                 self.data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -100,11 +102,14 @@ class CookiePool:
         return pool
 
     def get_for(self, domain: str) -> dict | None:
-        entry = self.data.get(domain)
-        if not entry or entry.get("state") == "dead":
-            return None
-        entry["state"] = "active"
-        self._persist()
+        with self._lock:
+            entry = self.data.get(domain)
+            if not entry or entry.get("state") == "dead":
+                return None
+            changed = entry.get("state") != "active"
+            entry["state"] = "active"
+        if changed:  # 状态没变就不重写整份 Cookie 池（早先每个请求都写一次盘）
+            self._persist()
         jar = {}
         for pair in entry.get("cookie", "").split(";"):
             if "=" in pair:
@@ -113,20 +118,25 @@ class CookiePool:
         return jar
 
     def report_fail(self, domain: str) -> None:
-        entry = self.data.get(domain)
-        if not entry:
-            return
-        entry["fails"] = entry.get("fails", 0) + 1
-        if entry["fails"] >= 3:
-            entry["state"] = "dead"
+        with self._lock:
+            entry = self.data.get(domain)
+            if not entry:
+                return
+            entry["fails"] = entry.get("fails", 0) + 1
+            if entry["fails"] >= 3:
+                entry["state"] = "dead"
         self._persist()
 
     def _persist(self) -> None:
         if not self.path:
             return
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with self._lock:
+            snapshot = json.dumps(self.data, ensure_ascii=False, indent=2)
+        with self._persist_lock:
+            tmp = self.path.with_name(
+                f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(snapshot, encoding="utf-8")
+            os.replace(tmp, self.path)
 
 
 proxy_pool: ProxyPool | None = None

@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -32,9 +34,14 @@ class FlowStore:
     把已完成条目的字段丢掉，求和静默缺页。临时文件 + os.replace 原子落盘。
     """
 
+    _FLUSH_EVERY = 20
+
     def __init__(self, path: Path):
         self.path = path
         self.data: dict[str, Any] = {}
+        self._lock = threading.RLock()
+        self._flush_lock = threading.Lock()
+        self._dirty = 0
         if path.exists():
             try:
                 self.data = json.loads(path.read_text(encoding="utf-8"))
@@ -42,14 +49,29 @@ class FlowStore:
                 self.data = {}
 
     def get(self, url: str) -> Any:
-        return self.data.get(url)
+        with self._lock:
+            return self.data.get(url)
 
     def put(self, url: str, fields: dict) -> None:
-        self.data[url] = fields
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
-        import os
-        os.replace(tmp, self.path)
+        with self._lock:
+            self.data[url] = fields
+            self._dirty += 1
+            due = self._dirty >= self._FLUSH_EVERY
+        if due:
+            self.flush()
+
+    def flush(self) -> None:
+        """批量落盘（同 Checkpoint）：每 20 条或收尾时写一次，避免 n 条 O(n²) 全量重写。"""
+        with self._lock:
+            if not self._dirty:
+                return
+            snapshot = dict(self.data)
+            self._dirty = 0
+        with self._flush_lock:
+            tmp = self.path.with_name(
+                f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
 
 
 # ------------------------------------------------------------ 通用取值工具 --
@@ -390,7 +412,11 @@ def _h_css(rule: Rule, item: dict) -> Any:
     p = rule.params
     sel = str(render(p.get("selector", ""), item))
     try:
-        nodes = _soup(item["text"]).select(sel)
+        # 同一 item 的多条 css 字段规则复用一份 soup（早先每条规则重解析整篇 HTML）
+        soup = item.get("_soup")
+        if soup is None:
+            soup = item["_soup"] = _soup(item["text"])
+        nodes = soup.select(sel)
     except Exception as e:  # 用户写的选择器可能非法
         logger.warning("[字段] {}：选择器 {} 无效：{}", rule.rid, sel, e)
         return p.get("default")
@@ -830,8 +856,8 @@ def run_flow(entry_url: str, *, allow_write: bool = False, dry_run: bool = False
         logger.info("[条目 {}/{}] {} → {}", idx, len(items), url,
                     {k: (len(v) if isinstance(v, list) else v)
                      for k, v in ctx["fields"].items()} or "无字段规则")
-        base["items"] = [it["fields"] for it in summary["items"]]
     cp.flush()   # 断点按批落盘（Checkpoint 内部每 20 条刷一次），收尾必须显式刷
+    store.flush()
 
     # 4) aggregate 阶段
     # 聚合同时需要"字段值"和"展开时的循环变量"（如页数），因此传完整条目而不是只传 fields

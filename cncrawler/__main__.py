@@ -121,8 +121,10 @@ def _run_batch(urls: list[str], args, root, checkpoint_key: str,
     lock = threading.Lock()
     cp = Checkpoint(WORKDIR / f"checkpoint-{checkpoint_key}.json")
     fp = fingerprints()
+    fail_streak = 0   # 连续失败次数：退避按"连续失败"算，而不是按条目序号
 
     def work(item: tuple[int, str]) -> None:
+        nonlocal fail_streak
         i, url = item
         try:  # 同主机间隔由 reliability.rate_limit 统一保证（主机级槽位，多线程安全）
             if not args.no_dedup and cp.is_done(url):
@@ -134,13 +136,17 @@ def _run_batch(urls: list[str], args, root, checkpoint_key: str,
                                   title_hint=(title_hints or {}).get(url, ""))
             with lock:
                 stats[outcome] += 1
+                if outcome == "ok":
+                    fail_streak = 0
             if outcome == "ok":
                 cp.mark(url)
         except Exception as e:
             logger.error("[异常] {}：{}", url, e)
             with lock:
                 stats["fail"] += 1
-            backoff_sleep(min(i + 1, 5))  # 连续失败时指数退避（封顶，避免长睡）
+                fail_streak += 1
+                streak = fail_streak
+            backoff_sleep(min(streak, 4))  # 连续失败时指数退避（封顶，避免长睡）
 
     workers = max(1, int(getattr(args, "workers", 1) or 1))
     try:
@@ -188,6 +194,7 @@ def cmd_crawl(args) -> int:
     ASSET_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".ico",
                  ".css", ".js", ".mp4", ".mp3", ".m3u8", ".zip", ".rar", ".apk", ".exe")
     links: list[str] = []
+    seen_links: set[str] = set()   # 列表页锚点可能上千，list 判重是 O(n²)
     from bs4 import BeautifulSoup
     from urllib.parse import urljoin
     seed_root = site_root(urlsplit(args.url).netloc)
@@ -217,7 +224,8 @@ def cmd_crawl(args) -> int:
                 continue
         except ValueError:
             pass
-        if url not in links and url != args.url:
+        if url not in seen_links and url != args.url:
+            seen_links.add(url)
             links.append(url)
     links = links[: args.max]
     logger.info("[列表] {} 候选 {} 条", args.url, len(links))
@@ -408,7 +416,7 @@ def _setup_logging(args) -> None:
     WORKDIR.mkdir(parents=True, exist_ok=True)
     logger.add(WORKDIR / "logs" / "cncrawler_{time:YYYY-MM-DD}.log",
                level="DEBUG", rotation="1 day", retention="7 days",
-               encoding="utf-8", enqueue=False)
+               encoding="utf-8", enqueue=True)  # 文件写入移到后台线程，不阻塞抓取线程
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -509,6 +517,9 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     finally:
         browser.close_browser()
+        from webcore.http import flush_cache
+        flush_cache()      # 条件缓存按批落盘，收尾必须显式刷
+        logger.complete()  # 等 enqueue 的文件日志写完，避免进程退出丢尾巴
 
 
 if __name__ == "__main__":

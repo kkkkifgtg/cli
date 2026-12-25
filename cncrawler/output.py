@@ -82,11 +82,11 @@ _INDEX: dict[Path, set[str]] = {}
 
 
 def _site_index(site_dir: Path) -> set[str]:
-    with _INDEX_LOCK:
-        idx = _INDEX.get(site_dir)
-        if idx is not None:
-            return idx
-    idx: set[str] = set()
+    idx = _INDEX.get(site_dir)
+    if idx is not None:
+        return idx
+    # 扫描不持锁：首篇扫描可能要读几百个 json，持锁会把其它 worker 一起堵住。
+    scanned: set[str] = set()
     for jf in site_dir.glob("*.json"):
         try:
             meta = json.loads(jf.read_text(encoding="utf-8"))
@@ -94,10 +94,14 @@ def _site_index(site_dir: Path) -> set[str]:
             continue
         for key in (meta.get("url"), meta.get("canonical")):
             if key:
-                idx.add(key)
+                scanned.add(key)
     with _INDEX_LOCK:
-        _INDEX[site_dir] = idx
-    return idx
+        idx = _INDEX.get(site_dir)
+        if idx is None:
+            idx = set()
+            _INDEX[site_dir] = idx
+        idx |= scanned  # 合并而不是覆盖：扫描期间别的线程可能已 _remember 新条目
+        return idx
 
 
 def _remember(site_dir: Path, *keys: str) -> None:
@@ -112,8 +116,7 @@ def _already_fetched(site_dir: Path, url: str, canonical: str = "") -> bool:
     keys = {u for u in (url, canonical) if u}
     if not keys:
         return False
-    with _INDEX_LOCK:
-        return bool(keys & _site_index(site_dir))
+    return bool(keys & _site_index(site_dir))
 
 
 def _mirror_images(md_text: str, site_dir: Path) -> str:
@@ -124,6 +127,12 @@ def _mirror_images(md_text: str, site_dir: Path) -> str:
     def _fetch(url: str) -> str | None:
         if url in seen:
             return seen[url]
+        prefix = hashlib.md5(url.encode()).hexdigest()[:12]
+        if img_dir.exists():  # 跨文章复用：同 URL 已镜像过就不再下载（早先每篇重下）
+            for exist in img_dir.glob(prefix + ".*"):
+                rel = f"图片/{exist.name}"
+                seen[url] = rel
+                return rel
         try:
             from webcore.http import session
             from webcore.reliability import rate_limit
@@ -132,7 +141,7 @@ def _mirror_images(md_text: str, site_dir: Path) -> str:
             resp.raise_for_status()
             ext = (resp.headers.get("Content-Type", "image/jpeg").split("/")[-1]
                    .split(";")[0].replace("jpeg", "jpg")) or "jpg"
-            name = hashlib.md5(url.encode()).hexdigest()[:12] + "." + ext[:4]
+            name = prefix + "." + ext[:4]
             img_dir.mkdir(parents=True, exist_ok=True)
             (img_dir / name).write_bytes(resp.content)
             rel = f"图片/{name}"

@@ -6,6 +6,7 @@ searchcli 不接任何钩子 = 纯直连内核。webcore 不 import 任何宿主
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
@@ -433,18 +434,25 @@ DEFAULT_CACHE_FILENAME = "http-cache.json"
 class _ConditionalCache:
     """ETag/Last-Modified 增量：304 时不重复抓取与落盘（礼貌抓取）。"""
 
+    _FLUSH_EVERY = 20
+
     def __init__(self, path):
         self.path = Path(path)
         self.data: dict = {}
+        self._lock = threading.RLock()
+        self._flush_lock = threading.Lock()
+        self._dirty = 0
         try:
             if self.path.exists():
                 self.data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.data = {}
+        atexit.register(self.flush)  # 进程正常退出时把最后一批 304 元数据落盘
 
     def get(self, url: str) -> dict:
         import hashlib
-        return self.data.get(hashlib.md5(url.encode()).hexdigest(), {})
+        with self._lock:
+            return self.data.get(hashlib.md5(url.encode()).hexdigest(), {})
 
     def put(self, url: str, headers) -> None:
         import hashlib
@@ -454,14 +462,36 @@ class _ConditionalCache:
                 got = header_lookup(headers, h)
                 if got:
                     entry[h] = got
-        self.data[hashlib.md5(url.encode()).hexdigest()] = entry
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data), encoding="utf-8")
-            os.replace(tmp, self.path)
-        except OSError:
-            pass  # 状态目录不可写时静默降级：丢的只是 304 优化
+        key = hashlib.md5(url.encode()).hexdigest()
+        with self._lock:
+            if key in self.data and self.data.get(key) == entry:
+                return  # 没有新信息（比如 304 回来仍是同一对 ETag）不写盘
+            self.data[key] = entry
+            self._dirty += 1
+            due = self._dirty >= self._FLUSH_EVERY
+        if due:
+            self.flush()
+
+    def flush(self) -> None:
+        """批量落盘：攒够 _FLUSH_EVERY 条或进程退出时写一次，替代每条全量重写。
+
+        写盘串行化（_flush_lock）+ 临时文件名带进程/线程后缀，
+        避免 --workers 下多个线程同时写同一个 .tmp。
+        """
+        with self._lock:
+            if not self._dirty:
+                return
+            snapshot = dict(self.data)
+            self._dirty = 0
+        with self._flush_lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_name(
+                    f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_text(json.dumps(snapshot), encoding="utf-8")
+                os.replace(tmp, self.path)
+            except OSError:
+                pass  # 状态目录不可写时静默降级：丢的只是 304 优化
 
 
 _cond_cache: _ConditionalCache | None = None
@@ -472,6 +502,12 @@ def configure_cache(path: str | Path | None) -> _ConditionalCache | None:
     global _cond_cache
     _cond_cache = _ConditionalCache(path) if path is not None else None
     return _cond_cache
+
+
+def flush_cache() -> None:
+    """把条件缓存里攒着的 ETag/Last-Modified 立即落盘（进程收尾时调用）。"""
+    if _cond_cache is not None:
+        _cond_cache.flush()
 
 
 # 条件缓存开关：关掉后既不发 If-None-Match/If-Modified-Since，也不认 304。

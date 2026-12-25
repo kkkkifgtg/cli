@@ -175,23 +175,28 @@ def _block_markers(cfg: dict | None = None) -> tuple[str, ...]:
     return extra + BLOCK_MARKERS_DEFAULT
 
 
-def _detect_block_page(html: str, cfg: dict | None = None) -> str:
+def _detect_block_page(html: str, cfg: dict | None = None,
+                       text: str | None = None) -> str:
     """返回命中的拦截特征词（空串 = 不是拦截页）。
 
     只看可见文本与 title/head，避免误伤正文里恰好出现这些词的正常文章：
     先剥掉 script/style，再在纯文本上匹配。
+
+    `text` 可由调用方传入（已在主 soup 上算好的 title+可见文本）：
+    早先这里为同一份 HTML 再建一个 BeautifulSoup，一页解析两遍。
     """
     raw = html or ""
     if not raw:
         return ""
-    try:
-        soup = BeautifulSoup(raw, "html.parser")
-        text = " ".join(filter(None, [
-            (soup.title.get_text(" ", strip=True) if soup.title else ""),
-            soup.get_text(" ", strip=True)[:4000],
-        ]))
-    except Exception:
-        text = raw[:4000]
+    if text is None:
+        try:
+            soup = BeautifulSoup(raw, "html.parser")
+            text = " ".join(filter(None, [
+                (soup.title.get_text(" ", strip=True) if soup.title else ""),
+                soup.get_text(" ", strip=True)[:4000],
+            ]))
+        except Exception:
+            text = raw[:4000]
     for m in _block_markers(cfg):
         if m and m in text:
             return m
@@ -664,7 +669,7 @@ def _extract_title(soup: BeautifulSoup) -> str:
     return "(未取得标题)"
 
 
-def _extract_time(soup: BeautifulSoup, html: str) -> str:
+def _extract_time(soup: BeautifulSoup, html: str, raw_text: str | None = None) -> str:
     for attrs in ({"property": "article:published_time"}, {"name": "publishdate"},
                   {"name": "created"}, {"itemprop": "datePublished"}):
         node = soup.find("meta", attrs=attrs)
@@ -677,7 +682,9 @@ def _extract_time(soup: BeautifulSoup, html: str) -> str:
         m = re.search(r'"datePublished"\s*:\s*"([^"]+)"', script.string or "")
         if m:
             return m.group(1)
-    m = TIME_RE.search(BeautifulSoup(html, "html.parser").get_text(" ", strip=True))
+    if raw_text is None:  # 兼容旧调用：没传就自己算（会多解析一遍）
+        raw_text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+    m = TIME_RE.search(raw_text)
     return m.group(1) if m else ""
 
 
@@ -772,7 +779,11 @@ def extract(fetched: Fetched, cfg: dict | None = None) -> Article:
     soup = BeautifulSoup(fetched.html, "html.parser")
     site, selectors, preprocess = site_for(fetched.url)
     cfg = {**site_cfg_for(fetched.url), **(cfg or {})}  # 按域名反查完整配置（键≠中文名）
-    blocked = _detect_block_page(fetched.html, cfg)
+    # 全篇可见文本只算一次：拦截页判定与最后的时间兜底都复用它（早先各解析一遍 HTML）
+    raw_text = soup.get_text(" ", strip=True)
+    head_text = soup.title.get_text(" ", strip=True) if soup.title else ""
+    blocked = _detect_block_page(
+        fetched.html, cfg, text=(head_text + " " + raw_text[:4000]).strip())
     _clean_ads(soup)  # 广告清洗先于结构修剪与容器挑选
 
     # 侧栏作为独立附带块（如 UN 页「日常议题」）——必须在结构修剪前抽取，
@@ -810,7 +821,7 @@ def extract(fetched: Fetched, cfg: dict | None = None) -> Article:
     shortlink = _uj(fetched.url, shortlink) if shortlink else ""
     return Article(
         url=fetched.url, site_name=site, title=_extract_title(soup),
-        publish_time=_extract_time(soup, fetched.html), text=text,
+        publish_time=_extract_time(soup, fetched.html, raw_text=raw_text), text=text,
         method=fetched.method, total_len=total, kept_len=len(text),
         canonical=canonical, shortlink=shortlink,
         generator=meta.get("X-Generator", "") + ("｜" if meta.get("X-Generator") and meta.get("X-Drupal-Cache") else "") + meta.get("X-Drupal-Cache", ""),

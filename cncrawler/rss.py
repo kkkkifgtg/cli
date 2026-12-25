@@ -48,7 +48,9 @@ def parse_feed(xml_text: str, limit: int = 20) -> list[dict]:
 
 
 def fetch_feed(feed_url: str, limit: int = 20) -> list[dict]:
-    fetched = fetch_url(feed_url)
+    # RSS/Atom 是 XML：浏览器渲染出来的 HTML 对 parse_feed 没用，403 时直接失败
+    # 比"等 Edge 起浏览器 3 秒+ 再失败"快得多
+    fetched = fetch_url(feed_url, allow_browser=False)
     if fetched.status != 200:
         raise RuntimeError(f"feed HTTP {fetched.status}")
     return parse_feed(fetched.html, limit)
