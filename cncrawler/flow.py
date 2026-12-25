@@ -831,6 +831,7 @@ def run_flow(entry_url: str, *, allow_write: bool = False, dry_run: bool = False
                     {k: (len(v) if isinstance(v, list) else v)
                      for k, v in ctx["fields"].items()} or "无字段规则")
         base["items"] = [it["fields"] for it in summary["items"]]
+    cp.flush()   # 断点按批落盘（Checkpoint 内部每 20 条刷一次），收尾必须显式刷
 
     # 4) aggregate 阶段
     # 聚合同时需要"字段值"和"展开时的循环变量"（如页数），因此传完整条目而不是只传 fields

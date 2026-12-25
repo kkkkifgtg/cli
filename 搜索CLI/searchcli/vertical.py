@@ -51,6 +51,12 @@ def run_find(source: str, query: str, *, limit: int = 10, no_cache: bool = False
                                      error=f"未知垂直源；可用：{known}")
         return emit(payload, save=False)
     spec = specs[source]
+    if not spec.enabled:
+        # enabled:false = 本机实测不可达/已停用（配置里写明原因）。仍然照打外网
+        # 既浪费配额也把"已知不能用"伪装成随机失败，这里如实拒绝并指出配置。
+        payload = build_find_payload(source, spec.label or source, query, None,
+                                     error=f"该源已停用（enabled: false）：{spec.notes or '配置标记为不可用'}")
+        return emit(payload, save=False)
     store = CredentialStore()
 
     # 缓存（find 也走同一套 TTL 缓存）
@@ -59,8 +65,7 @@ def run_find(source: str, query: str, *, limit: int = 10, no_cache: bool = False
     if not no_cache:
         hit = _cache.get(ckey)
         if hit is not None:
-            hit = dict(hit)
-            hit["cache"] = "hit"
+            hit = _cache.mark_hit(hit)
             return emit(hit, save=save)
 
     error = ""

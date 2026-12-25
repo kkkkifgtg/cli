@@ -70,9 +70,14 @@ def execute_once(spec: EngineSpec, query: str, *, limit: int,
         return cands, time_applied
 
     if spec.transport == "json":
-        body = render_template(spec.json_body, vars) if spec.json_body is not None else {}
+        # 未声明 json 段的引擎（GET 型 JSON API）绝不能发 {} 请求体：
+        # requests 会把它序列化成 "{}" 并在 GET 上带 Content-Length，
+        # 不少 API（hn algolia 等）据此直接回 400。
+        body = render_template(spec.json_body, vars) if spec.json_body is not None else None
         if isinstance(body, dict):
             body.update(tbody)
+        elif tbody:
+            body = dict(tbody)
         params = render_template(spec.params, vars) or {}
         params.update(tparams)
         url = merge_params(render_template(spec.endpoint, vars), params)

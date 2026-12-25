@@ -9,9 +9,15 @@ import json
 import re
 import uuid as _uuid
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit
 
-from webcore.http import (DEFAULT_UA, NET_ERRORS, generic_request, header_lookup)
+from webcore.http import (
+    DEFAULT_UA,
+    NET_ERRORS,
+    generic_request,
+    header_lookup,
+    merge_params,
+)
 
 from .models import EngineSpec
 
@@ -24,19 +30,6 @@ class EngineError(Exception):
         self.kind = kind
         self.status = status
         self.body = body
-
-
-def merge_params(url: str, params: dict) -> str:
-    """把参数并入 URL 查询串（同名键覆盖）。"""
-    if not params:
-        return url
-    parts = urlsplit(url)
-    q = parse_qs(parts.query)
-    for k, v in params.items():
-        q[k] = [str(x) for x in v] if isinstance(v, list) else [str(v)]
-    merged = {k: (vv[0] if len(vv) == 1 else vv) for k, vv in q.items()}
-    return urlunsplit((parts.scheme, parts.netloc, parts.path,
-                       urlencode(merged, doseq=True), parts.fragment))
 
 
 _PLACEHOLDER = re.compile(r"\{\{\s*([\w.]+)\s*\}\}|\{(query|limit|key|session_id|start_epoch|iso|start_date|end_date|uuid)\}")

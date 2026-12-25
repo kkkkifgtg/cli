@@ -32,6 +32,11 @@ def fnv1a_hex(text: str) -> str:
 LOGIN_USER, LOGIN_PASS = "fixture-user", "fixture-pass"
 SESSION = "fixture-session-token"
 
+# /article 成功路径夹具：正文必须明显超过"短正文"阈值（200 字符），
+# 否则会被壳页判据拦下，成功路径就测不出来了。
+ARTICLE_BODY = ("这是一篇正常的文章正文，用于验证成功路径不会被误判为壳页。"
+                "它应当被完整提取并落盘成 md。") * 20
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "FixtureSite/1.0"
@@ -59,6 +64,12 @@ class Handler(BaseHTTPRequestHandler):
                     "<h1>数字采集挑战</h1><div id=\"numbersGrid\"><!-- 由接口填充 --></div>"
                     "</body></html>").encode()
             return self._send(200, html, content_type="text/html")
+        if path == "/article":
+            # 成功路径夹具：正文足够长，不应被判壳页。用来对照"失败必为 1"那侧。
+            body = ("<html><head><title>夹具文章</title></head><body><article>"
+                    + ARTICLE_BODY
+                    + "</article></body></html>")
+            return self._send(200, body.encode(), content_type="text/html")
         if path == "/api/init":
             return self._send(200, {"ok": True, "total_pages": TOTAL_PAGES, "per_page": 3})
         if path.startswith("/api/signed/"):

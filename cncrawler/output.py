@@ -1,4 +1,4 @@
-"""三轨落盘：结构化 Markdown + 元数据 JSON + 原始 HTML，落到 H:\\date\\爬虫数据。
+"""三轨落盘：结构化 Markdown + 元数据 JSON + 原始 HTML，落到 F:\\date\\爬虫数据。
 
 md 全文（超链接/图片/图注完整保留）；json 元数据（canonical 主键、CMS 指纹等）；
 raw HTML 为服务器原始响应（可回放校对，不依赖联网还原）。可选图片镜像到本地。
@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from loguru import logger
 
 from .extract import Article
 
-OUTPUT_ROOT = Path(r"H:\date\爬虫数据")
+OUTPUT_ROOT = Path(r"F:\date\爬虫数据")
 
 # Windows 文件名禁用字符 + 全部控制字符（\t 漏网会导致 Errno 22：
 # mrdx.cn 的 <title> 带制表符促销尾巴「新华每日电讯 \t\t\t-微报纸-…」实测触发）
@@ -67,22 +68,52 @@ def ensure_root() -> Path:
         probe.rmdir()
     except (OSError, UnicodeError) as e:
         raise SystemExit(
-            f"[放弃操作] 无法在 H:\\date 下创建中文文件夹「爬虫数据」：{e}\n"
+            f"[放弃操作] 无法在 F:\\date 下创建中文文件夹「爬虫数据」：{e}\n"
             "用户要求：无法使用中文文件夹名时放弃该操作。"
         )
     return OUTPUT_ROOT
 
 
-def _already_fetched(site_dir: Path, url: str, canonical: str = "") -> bool:
-    keys = {u for u in (url, canonical) if u}
+# 落盘去重索引：每个「站点/日期」目录在本进程内只扫一次 json，之后增删走内存。
+# 早先每篇 save 都 glob 全目录并逐个 parse，同目录第 n 篇要读 n 个 json
+# （1000 篇≈50 万次读放大），是批量抓取随规模变慢的主因。
+_INDEX_LOCK = threading.RLock()   # _already_fetched 持锁再调 _site_index
+_INDEX: dict[Path, set[str]] = {}
+
+
+def _site_index(site_dir: Path) -> set[str]:
+    with _INDEX_LOCK:
+        idx = _INDEX.get(site_dir)
+        if idx is not None:
+            return idx
+    idx: set[str] = set()
     for jf in site_dir.glob("*.json"):
         try:
             meta = json.loads(jf.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if meta.get("url") in keys or meta.get("canonical") in keys:
-            return True
-    return False
+        for key in (meta.get("url"), meta.get("canonical")):
+            if key:
+                idx.add(key)
+    with _INDEX_LOCK:
+        _INDEX[site_dir] = idx
+    return idx
+
+
+def _remember(site_dir: Path, *keys: str) -> None:
+    with _INDEX_LOCK:
+        idx = _INDEX.setdefault(site_dir, set())
+        for key in keys:
+            if key:
+                idx.add(key)
+
+
+def _already_fetched(site_dir: Path, url: str, canonical: str = "") -> bool:
+    keys = {u for u in (url, canonical) if u}
+    if not keys:
+        return False
+    with _INDEX_LOCK:
+        return bool(keys & _site_index(site_dir))
 
 
 def _mirror_images(md_text: str, site_dir: Path) -> str:
@@ -183,10 +214,15 @@ def save(article: Article, root: Path, dedup: bool = True,
         "total_text_len": article.total_len,
         "kept_text_len": article.kept_len,
         "generator": article.generator,
+        "http_status": article.http_status,
+        "raw_len": article.raw_len,
+        "blocked": article.blocked,
+        "fail_reason": article.reason(),
         "markdown_file": md_path.name,
         "raw_html_file": html_path.name if raw_html else None,
     }
     json_path.write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    _remember(site_dir, article.url, article.canonical)   # 本进程后续去重不必再扫盘
     return md_path, json_path

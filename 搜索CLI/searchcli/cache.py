@@ -22,6 +22,21 @@ def cache_key(kind: str, params: dict) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
 
 
+def mark_hit(payload: Any) -> dict:
+    """缓存命中时的落地口径：标记 cache=hit，把 elapsed_ms 归零并保留旧值。
+
+    缓存里存的是首次跑的真实耗时（几十秒），原样回放会让调用方误判本次调用的
+    耗时与超时风险；命中时墙钟耗时≈0，如实写 0 比留旧值更可信。
+    """
+    if not isinstance(payload, dict):
+        return payload
+    out = dict(payload)
+    out["cache"] = "hit"
+    out["cached_elapsed_ms"] = payload.get("elapsed_ms", 0)
+    out["elapsed_ms"] = 0
+    return out
+
+
 def _path(key: str, cache_dir: Path | None = None) -> Path:
     return Path(cache_dir or CACHE_DIR) / f"{key}.json"
 

@@ -24,7 +24,7 @@ COMMON_DOMAINS = [
     "thepaper.cn", "un.org", "people.com.cn",
 ]
 
-OUT_DIR = Path(r"H:\date\Cookie同步")
+OUT_DIR = Path(r"F:\date\Cookie同步")
 BLOB_NAME = "常用网站Cookies.bin"      # DPAPI 加密，仅本机当前用户可解
 MANIFEST_NAME = "Cookie域名清单.txt"    # 明文：Edge 中有 Cookie 的全部域名
 

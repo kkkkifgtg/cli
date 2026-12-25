@@ -122,6 +122,16 @@ class Handler(BaseHTTPRequestHandler):
                 body = ("<html><script>window.location.replace(" + Q + real + Q
                         + ")</script></html>")
                 return self._send(200, body, "text/html")
+            if path == "/json/get":
+                # 回归点：GET + JSON 型引擎曾被强制塞 "{}" 请求体，上游据此回 400。
+                # 夹具按同一判据回 400，保证"不带 body 才成功"这条语义被钉住。
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 0:
+                    return self._send(400, {"error": "GET with body rejected"})
+                items = [{"html_url": "http://site%d.example.com/js%d" % (i, i),
+                          "full_name": "repo-%d" % i,
+                          "description": "JSON 搜索结果 %d" % i} for i in range(3)]
+                return self._send(200, {"items": items})
             if path == "/so360/s":
                 if (q.get("rendered") or [""])[0] != "1":
                     shell = ("<html><body>访问异常页面，请输入验证码。"

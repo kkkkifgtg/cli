@@ -55,7 +55,7 @@ def load_registry() -> dict:
             override = yaml.load(f, Loader=_StrictLoader) or {}
         reg.setdefault("sources", {}).update(override.get("sources", {}))
 
-    # 同名站点会共用 H:\date\爬虫数据\<站点名> 落盘目录，抓多了无法区分来源
+    # 同名站点会共用 F:\date\爬虫数据\<站点名> 落盘目录，抓多了无法区分来源
     seen: dict[str, str] = {}
     for key, cfg in reg.get("sources", {}).items():
         containers = cfg.get("containers")
@@ -87,18 +87,41 @@ class Article:
     shortlink: str = ""
     generator: str = ""       # X-Generator / X-Drupal-Cache 等 CMS 指纹
     sidebar_md: str = ""      # 侧栏区域独立附带块（如 UN 页「日常议题」）
+    http_status: int = 0      # 响应码（0 = 连请求都没发成，如 DNS/超时）
+    raw_len: int = 0          # 响应原文长度，用于区分"空响应"与"短正文"
+    blocked: str = ""         # 命中的拦截页特征词（空 = 未命中）
 
     @property
     def ok(self) -> bool:
-        return self.kept_len >= 200
+        # http_status=0 表示"请求都没发成"（DNS/连接失败/证书错误）：此时正文是
+        # 错误说明文本，长度可能超过 200 字符，绝不能因此判成功（退出码会骗人）。
+        return self.http_status != 0 and self.kept_len >= 200 and not self.blocked
 
     @property
     def status(self) -> str:
+        if self.blocked:
+            return "shell"
         if self.kept_len < 200:
             return "shell"
         if self.kept_len < 500:
             return "short"  # 视频新闻等正文本就短小的条目
         return "ok"
+
+    def reason(self) -> str:
+        """失败归因：把"到底哪儿坏了"如实说清，而不是一律甩给"疑似壳页/反爬"。"""
+        if not self.blocked and self.kept_len >= 200:
+            return ""
+        # 拦截页优先于状态码：403 往往正是 WAF 给的，先说"命中了哪个拦截特征"
+        # 比只说"HTTP 403"更能指向真因。
+        if self.blocked:
+            return f"命中拦截页特征「{self.blocked}」（WAF / 验证码 / 风控）"
+        if self.http_status == 0:
+            return "请求未发出（DNS 解析失败 / 连接超时 / 证书错误）"
+        if self.http_status >= 400:
+            return f"HTTP {self.http_status}（服务端拒绝或地址不存在）"
+        if not self.raw_len:
+            return "响应为空（服务端未返回内容）"
+        return "正文过短（可能是壳页，也可能是列表/导航页）"
 
 
 # ---------- 站点预处理钩子（sources.yaml 的 preprocess 字段按名调用） ----------
@@ -135,23 +158,82 @@ def _pre_feishu(soup: BeautifulSoup) -> None:
 PREPROCESS["feishu"] = _pre_feishu
 
 
+# 拦截页（WAF / 风控 / 人机校验 / 错误页）的通用特征词。命中即判失败，
+# 不再靠"正文够不够长"这种间接判据：实测 WAF 拦截页有 849 字符，长度判据放它过去。
+# 通用规则，不含站点字面量；站点特异的可经 sources.yaml 的 block_markers 追加。
+BLOCK_MARKERS_DEFAULT: tuple[str, ...] = (
+    "WAF拦截页面", "WAF 拦截", "您的请求已中断",
+    "访问异常", "请输入验证码", "安全验证", "人机验证", "环境异常",
+    "Access Denied", "Forbidden", "请求过于频繁",
+    "Just a moment", "Attention Required", "cloudflare",
+    "页面不存在", "404 Not Found", "Domain Not Found",
+)
+
+
+def _block_markers(cfg: dict | None = None) -> tuple[str, ...]:
+    extra = tuple(str(m) for m in ((cfg or {}).get("block_markers") or []))
+    return extra + BLOCK_MARKERS_DEFAULT
+
+
+def _detect_block_page(html: str, cfg: dict | None = None) -> str:
+    """返回命中的拦截特征词（空串 = 不是拦截页）。
+
+    只看可见文本与 title/head，避免误伤正文里恰好出现这些词的正常文章：
+    先剥掉 script/style，再在纯文本上匹配。
+    """
+    raw = html or ""
+    if not raw:
+        return ""
+    try:
+        soup = BeautifulSoup(raw, "html.parser")
+        text = " ".join(filter(None, [
+            (soup.title.get_text(" ", strip=True) if soup.title else ""),
+            soup.get_text(" ", strip=True)[:4000],
+        ]))
+    except Exception:
+        text = raw[:4000]
+    for m in _block_markers(cfg):
+        if m and m in text:
+            return m
+    return ""
+
+
 def _match_domain(host: str, domain: str) -> bool:
-    """域名匹配：优先精确后缀匹配，避免一级域名误吞二级域名。"""
+    """域名匹配：只做精确后缀匹配（host == domain 或 host 以 ".domain" 结尾）。
+
+    早先还带一条 "domain 是 host 子串" 的兜底：任何子串巧合都会把无关主机判成该站，
+    站点名、正文容器、引擎策略全部套错（实测某博客因域名含别家站点名被落成别家媒体
+    并整篇走浏览器）。域名匹配必须是后缀级的，不是子串级的。
+    """
+    host = (host or "").lower()
+    domain = (domain or "").lower()
+    if not host or not domain:
+        return False
     return host == domain or host.endswith("." + domain)
 
 
+_SOURCES_SORTED: list | None = None
+
+
 def _sorted_sources() -> list:
-    """按域名长度排序（更长=更具体），确保细粒度规则优先于粗粒度规则。"""
-    items = list(REG["sources"].items())
-    items.sort(key=lambda x: max((len(d) for d in x[1].get("domains", [])), default=0), reverse=True)
-    return items
+    """按域名长度排序（更长=更具体），确保细粒度规则优先于粗粒度规则。
+
+    排序结果进程内只算一次：早先每次 `site_cfg_for` 都重排 30+ 站点、
+    对每条 URL 跑 3 万次 lambda（30 页实测 0.08s）。REG 在导入时冻结，重排无意义。
+    """
+    global _SOURCES_SORTED
+    if _SOURCES_SORTED is None:
+        items = list(REG["sources"].items())
+        items.sort(key=lambda x: max((len(d) for d in x[1].get("domains", [])), default=0), reverse=True)
+        _SOURCES_SORTED = items
+    return _SOURCES_SORTED
 
 
 def site_cfg_for(url: str) -> dict:
     """供 fetch 层查询引擎策略（engine/scroll/accept_language）。"""
     host = urlparse(url).netloc.lower()
     for _, cfg in _sorted_sources():
-        if any(_match_domain(host, d) or d in host for d in cfg.get("domains", [])):
+        if any(_match_domain(host, d) for d in cfg.get("domains", [])):
             return cfg
     return {}
 
@@ -163,6 +245,14 @@ AD_LINE_RE = re.compile(r"^(广告|推广|相关推荐|为您推荐|热门推荐
 # 结构修剪：CMS 菜单/面包屑/侧栏 class 簇（UN 页缺陷的修复）
 STRUCT_CLASS_RE = re.compile(r"(?:^|[-_])(menu|breadcrumb|sidebar|side-nav|subnav|language-switch|share)(?:[-_]|$)", re.I)
 
+# 布局修饰词：「侧栏」这一族与结构词恰好重叠，但它们是版面状态标记，不是侧栏容器。
+# 主题会把 `has-sidebar` / `with-sidebar` 挂在**整页内容容器**上（VitePress 的
+# div.VPContent、各类 layout-with-sidebar），一并修剪会把正文整块删掉——
+# 实测一篇 2437 字符的文档修剪后只剩 29 字符标题。
+LAYOUT_FLAG_RE = re.compile(r"^(has|with|no|is|without|show|hide|enable|disable)[-_]", re.I)
+STRUCT_WORDS = ("sidebar", "side-nav", "subnav", "breadcrumb", "language-switch",
+                "menu", "nav")
+
 
 def _clean_ads(soup: BeautifulSoup) -> None:
     ad_match = lambda v: bool(v) and bool(AD_CLASS_RE.search(v))  # bs4 会传入 None
@@ -173,15 +263,42 @@ def _clean_ads(soup: BeautifulSoup) -> None:
         node.decompose()
 
 
+def _is_structure_class(value) -> bool:
+    """class/id 是"导航骨架节点"，还是"带侧栏的整页版式容器"？
+
+    判据（逐 token，因为 class 属性本身就是空格分隔的列表）：
+      1. token 需含结构词（sidebar/menu/nav/breadcrumb/subnav/share…）；
+      2. 但以布局修饰词开头的 token 不算容器本身，只算版式状态
+         （has-sidebar / with-sidebar / no-sidebar / is-sidebar-open）；
+      3. 允许驼峰组件名（VPSidebar、VPNavBarMenu）——渲染框架常这么命名。
+    """
+    if not value:
+        return False
+    if isinstance(value, (list, tuple)):
+        text = " ".join(str(v) for v in value)
+    else:
+        text = str(value)
+    for token in text.split():
+        low = token.lower()
+        if not any(w in low for w in STRUCT_WORDS):
+            continue
+        if LAYOUT_FLAG_RE.match(low):
+            continue          # 版式状态标记，容器本身不是侧栏
+        return True
+    return False
+
+
 def _trim_structure(soup: BeautifulSoup) -> None:
-    """拆掉页面级导航骨架：nav/header/footer/aside 与菜单/面包屑/侧栏簇。"""
+    """拆掉页面级导航骨架：nav/header/footer/aside 与菜单/面包屑/侧栏簇。
+
+    删的是"导航与侧栏节点"，不是"带侧栏的版式容器"：后者一旦被删，正文会整块
+    消失（见 _is_structure_class 的实测记录）。
+    """
     for node in soup.find_all(["nav", "header", "footer", "aside", "script", "style", "noscript"]):
         node.decompose()
-    struct_match = lambda v: bool(v) and bool(STRUCT_CLASS_RE.search(v))
-    for node in soup.find_all(attrs={"class": struct_match}):
-        node.decompose()
-    for node in soup.find_all(attrs={"id": struct_match}):
-        node.decompose()
+    for attr in ("class", "id"):
+        for node in soup.find_all(attrs={attr: _is_structure_class}):
+            node.decompose()
 
 
 # ---------- 匹配 ----------
@@ -189,7 +306,7 @@ def _trim_structure(soup: BeautifulSoup) -> None:
 def site_for(url: str) -> tuple[str, list[str], str | None]:
     host = urlparse(url).netloc.lower()
     for _, cfg in _sorted_sources():
-        if any(_match_domain(host, d) or d in host for d in cfg.get("domains", [])):
+        if any(_match_domain(host, d) for d in cfg.get("domains", [])):
             return cfg["name"], cfg.get("containers", []), cfg.get("preprocess")
     g = REG["generic"]
     return g["name"], g["containers"], None
@@ -636,6 +753,7 @@ def extract(fetched: Fetched, cfg: dict | None = None) -> Article:
             title=meta.get("lark_title", "(未取得标题)"),
             publish_time="", text=text,
             method=fetched.method, total_len=len(text), kept_len=len(text),
+            http_status=fetched.status, raw_len=len(fetched.html or ""),
         )
     if fetched.method == "metaso-report":  # 静态报告：fetch 层已解析到 report.metaso.cn 正文
         return _extract_metaso(fetched, site_cfg_for(fetched.url))
@@ -649,10 +767,12 @@ def extract(fetched: Fetched, cfg: dict | None = None) -> Article:
             url=fetched.url, site_name=site_cfg_for(fetched.url).get("name", "未知来源"),
             title=title, publish_time="", text=raw,
             method=fetched.method, total_len=len(raw), kept_len=len(raw),
+            http_status=fetched.status, raw_len=len(raw),
         )
     soup = BeautifulSoup(fetched.html, "html.parser")
     site, selectors, preprocess = site_for(fetched.url)
     cfg = {**site_cfg_for(fetched.url), **(cfg or {})}  # 按域名反查完整配置（键≠中文名）
+    blocked = _detect_block_page(fetched.html, cfg)
     _clean_ads(soup)  # 广告清洗先于结构修剪与容器挑选
 
     # 侧栏作为独立附带块（如 UN 页「日常议题」）——必须在结构修剪前抽取，
@@ -695,4 +815,5 @@ def extract(fetched: Fetched, cfg: dict | None = None) -> Article:
         canonical=canonical, shortlink=shortlink,
         generator=meta.get("X-Generator", "") + ("｜" if meta.get("X-Generator") and meta.get("X-Drupal-Cache") else "") + meta.get("X-Drupal-Cache", ""),
         sidebar_md=sidebar_md,
+        http_status=fetched.status, raw_len=len(fetched.html or ""), blocked=blocked,
     )

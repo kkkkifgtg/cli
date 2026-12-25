@@ -15,11 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlencode, urlsplit, urlunsplit
 
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
-
-from .reliability import rate_limit
+from .reliability import note_response, rate_limit
 
 try:
     from curl_cffi import requests as _cffi_requests
@@ -53,10 +49,13 @@ def _is_tls_cert_failure(exc: BaseException) -> bool:
             or ("ssl" in msg and "error" in msg))
 
 
+# requests 的异常体系整体继承 IOError(OSError)（requests.exceptions.RequestException
+# 源码即 class RequestException(IOError)），所以这里用 OSError 覆盖它即可，
+# 顶层不再 import requests —— 每个进程省 ~0.4s（requests 连带 urllib3 的导入开销）。
 NET_ERRORS: tuple = (
-    (requests.RequestException, _CurlRequestException)
+    (OSError, _CurlRequestException)
     if _CurlRequestException is not None
-    else (requests.RequestException, OSError)
+    else (OSError,)
 )
 # except 子句不接受 (*tuple, X) 解包语法，需要解析接口时用它
 NET_PARSE_ERRORS: tuple = (*NET_ERRORS, ValueError)
@@ -66,13 +65,10 @@ DESKTOP_UA = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 DEFAULT_UA = DESKTOP_UA  # 别名：引擎配置 browser_ua 时注入的就是它
+# 画像锁定：UA 必须与 curl_cffi 的 impersonate=chrome131 同一套。
+# 早先用 fake_useragent 取随机 UA（可能是 Android/旧版 Chrome），既与 TLS 指纹
+# 不一致，又在 import 时多花 ~0.5s（含它自己的数据文件）。
 FALLBACK_UAS = [DESKTOP_UA]
-try:
-    from fake_useragent import UserAgent
-    _ua = UserAgent()
-    FALLBACK_UAS = [_ua.chrome, DESKTOP_UA]
-except Exception:
-    pass
 
 # 通用壳页标记。站点特异的标记（如某搜索引擎的安全验证页）由宿主
 # add_shell_markers 追加——webcore 自身保持零站点字面量。
@@ -137,10 +133,19 @@ def pick_ua(url: str) -> str:
 
 # 每线程一个 Session：searchcli 并行组多线程共享单例 Session 的 cookie jar 有竞态。
 _tls = threading.local()
+_cffi_tls = threading.local()
 
 
 def session() -> requests.Session:
-    """线程本地 Session：连接复用 + 传输层自动重试（429/5xx，指数退避）。"""
+    """线程本地 Session：连接复用 + 传输层自动重试（429/5xx，指数退避）。
+
+    requests/urllib3 在函数内导入（延迟）：直连走 curl_cffi，常规抓取根本不进这里，
+    把它们的导入开销从每次进程启动里去掉。
+    """
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
+
     s = getattr(_tls, "session", None)
     if s is None:
         s = requests.Session()
@@ -149,6 +154,20 @@ def session() -> requests.Session:
         s.mount("https://", adapter)
         s.mount("http://", adapter)
         _tls.session = s
+    return s
+
+
+def cffi_session():
+    """线程本地 curl_cffi Session：**复用连接与 TLS 会话**。
+
+    早先每次 `curl_cffi.requests.get` 都新建连接，HTTPS 下每页都要重做
+    握手与 TLS 指纹协商（实测占单页耗时的大头）；复用后同一线程的连续请求
+    走 keep-alive，与 requests 路径的连接复用口径一致。
+    """
+    s = getattr(_cffi_tls, "session", None)
+    if s is None:
+        s = _cffi_requests.Session()
+        _cffi_tls.session = s
     return s
 
 
@@ -191,7 +210,15 @@ def header_lookup(hdrs: dict | None, name: str) -> str | None:
 
 def meta_headers(hdrs: dict | None) -> dict:
     """按白名单收集响应头元信息（键名归一为标准写法，供下游与 md 头部使用）。"""
-    return {h: header_lookup(hdrs, h) for h in META_HEADERS if header_lookup(hdrs, h)}
+    if not hdrs:
+        return {}
+    fold = {str(k).lower(): v for k, v in hdrs.items()}   # 一次折叠，避免 12 次重建
+    out = {}
+    for h in META_HEADERS:
+        v = fold.get(h.lower())
+        if v is not None:
+            out[h] = str(v)
+    return out
 
 
 def decode_body(resp: requests.Response) -> str:
@@ -199,10 +226,32 @@ def decode_body(resp: requests.Response) -> str:
 
 
 def decode_bytes(body: bytes, headers: dict) -> str:
-    """编码修复链：声明编码 → 内容嗅探 → GBK/Big5 重编码兜底，避免乱码误判成壳页。"""
+    """编码修复链：声明编码 → 严格 UTF-8 → 内容嗅探 → GBK/Big5 兜底。
+
+    快路径（实测占绝大多数响应）：BOM/纯 ASCII/声明 charset 严格可解/UTF-8 严格可解时
+    直接返回，不再调用 charset_normalizer（它对大响应是毫秒级到十几毫秒的开销）。
+    只有上述都不成立才进嗅探，行为与原链一致（乱码率最低者胜）。
+    """
+    if not body:
+        return ""
+    if body[:3] == b"\xef\xbb\xbf":
+        return body.decode("utf-8-sig", errors="replace")
+    if body[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return body.decode("utf-16", errors="replace")
+    if body.isascii():
+        return body.decode("ascii")
     ct = (headers.get("Content-Type") or headers.get("content-type") or "")
     m = re.search(r"charset=([\w-]+)", ct, re.I)
     declared = (m.group(1) if m else "").lower()
+    if declared and declared not in ("iso-8859-1", "ascii"):
+        try:
+            return body.decode(declared)      # 声明可信时优先，省掉嗅探
+        except (UnicodeDecodeError, LookupError):
+            pass
+    try:
+        return body.decode("utf-8")           # 现代站点绝大多数是干净 UTF-8
+    except UnicodeDecodeError:
+        pass
     candidates = []
     if declared and declared not in ("iso-8859-1", "ascii"):
         candidates.append(declared)
@@ -231,19 +280,79 @@ def decode_bytes(body: bytes, headers: dict) -> str:
     return best
 
 
+_STRIP_BLOCK_RE = re.compile(r"<(script|style)\b[\s\S]*?</\1>", re.I)
+_STRIP_TAG_RE = re.compile(r"<[^>]+>")
+_TAG_RE = re.compile(r"<[^>]*>")
+_SPACE_RE = re.compile(r"\s+")
+
+
 def plain_text_len(html: str) -> int:
-    t = re.sub(r"<(script|style)[\s\S]*?</\1>", " ", html, flags=re.I)
-    t = re.sub(r"<[^>]+>", " ", t)
+    """HTML 的可见文本长度（去脚本/样式/标签/空白）。预编译正则，热路径每次省一次查找。"""
+    if not html:
+        return 0
+    if "<" not in html:
+        return len(_SPACE_RE.sub("", html))
+    t = _STRIP_BLOCK_RE.sub(" ", html)
+    t = _STRIP_TAG_RE.sub(" ", t)
     t = t.replace("&nbsp;", " ")
-    return len(re.sub(r"\s+", "", t))
+    return len(_SPACE_RE.sub("", t))
+
+
+def _visible_len_at_least(html: str, limit: int) -> bool:
+    """可见文本是否达到 limit（壳页判定用）：够阈值立刻返回，不再扫完整篇。
+
+    与 plain_text_len(html) >= limit 等价，只是把「拼出完整纯文本再数长度」
+    改成逐段累加 + 提前返回；正常文章开头几段就够 200 字，省掉整篇替换与计数。
+    """
+    if limit <= 0:
+        return True
+    if not html:
+        return False
+    if len(html) < limit:      # 可见字符不可能多于原文长度
+        return False
+    if "<" not in html:
+        return len(_SPACE_RE.sub("", html)) >= limit
+    t = _STRIP_BLOCK_RE.sub(" ", html)
+    count = 0
+    last = 0
+    for m in _TAG_RE.finditer(t):
+        seg = t[last:m.start()]
+        if seg:
+            count += len(_SPACE_RE.sub("", seg.replace("&nbsp;", " ")))
+            if count >= limit:
+                return True
+        last = m.end()
+    tail = t[last:]
+    if tail:
+        count += len(_SPACE_RE.sub("", tail.replace("&nbsp;", " ")))
+    return count >= limit
+
+
+def merge_params(url: str, params: dict) -> str:
+    """把附加查询参数并入 URL（同名键覆盖）。cncrawler 与 searchcli 共用此实现。
+
+    值语义：list/tuple 视为多值（doseq 展开），其余按 str 单值；
+    原有查询串里的重复键合并为"单值取首、多值保留列表"。
+    """
+    if not params:
+        return url
+    parts = urlsplit(url)
+    q = parse_qs(parts.query)
+    for k, v in params.items():
+        q[k] = [str(x) for x in v] if isinstance(v, list) else [str(v)]
+    merged = {k: (vv[0] if len(vv) == 1 else vv) for k, vv in q.items()}
+    return urlunsplit((parts.scheme, parts.netloc, parts.path,
+                       urlencode(merged, doseq=True), parts.fragment))
 
 
 def is_shell(status: int, html: str) -> bool:
     if status in (401, 403, 412, 418):
         return True
+    if len(html) < 200:
+        return True          # 标签也算长度：原文 <200 时可见文本必然 <200
     if any(m in html for m in SHELL_MARKERS):
         return True
-    return plain_text_len(html) < 200
+    return not _visible_len_at_least(html, 200)
 
 
 @dataclass
@@ -365,6 +474,22 @@ def configure_cache(path: str | Path | None) -> _ConditionalCache | None:
     return _cond_cache
 
 
+# 条件缓存开关：关掉后既不发 If-None-Match/If-Modified-Since，也不认 304。
+# "--no-dedup / 强制重抓" 必须走这条路径，否则服务端回 304 就永远拿不到正文。
+_cond_enabled = True
+
+
+def set_conditional_cache(enabled: bool) -> bool:
+    """临时开关条件缓存（不改配置，只影响本次进程内后续请求）。"""
+    global _cond_enabled
+    _cond_enabled = bool(enabled)
+    return _cond_enabled
+
+
+def conditional_cache_enabled() -> bool:
+    return _cond_enabled
+
+
 def get_cache() -> _ConditionalCache | None:
     return _cond_cache
 
@@ -389,7 +514,7 @@ def direct_html(url: str, referer: str | None = None,
         url, headers = spec.url, dict(spec.headers or headers)
         if spec.cookies:
             jar = {**(jar or {}), **spec.cookies}
-    cache = get_cache()
+    cache = get_cache() if _cond_enabled else None
     if cache is not None:
         cond = cache.get(url)
         if cond.get("ETag"):
@@ -399,7 +524,7 @@ def direct_html(url: str, referer: str | None = None,
     proxies = HOOKS.proxies() if HOOKS.proxies else None
     if _cffi_requests is not None:
         try:
-            resp = _cffi_requests.get(url, headers=headers, timeout=15,
+            resp = cffi_session().get(url, headers=headers, timeout=15,
                                       impersonate=LOCKED_IMPERSONATE, proxies=proxies,
                                       cookies=jar, allow_redirects=True)
         except Exception as _ce:
@@ -408,6 +533,7 @@ def direct_html(url: str, referer: str | None = None,
                 raise
             resp = session().get(url, headers=headers, timeout=(3, 15),
                                  proxies=proxies, cookies=jar)
+            note_response(url, resp.status_code)
             if resp.status_code == 304:
                 return 304, "", None
             if cache is not None:
@@ -417,6 +543,7 @@ def direct_html(url: str, referer: str | None = None,
             return resp.status_code, decode_body(resp), meta
         body, hdrs = resp.content, dict(resp.headers)
         status = resp.status_code
+        note_response(url, status)
         # curl_cffi 走 libcurl，304 判定保留给 requests 路径的条件缓存协议
         if cache is not None:
             cache.put(url, hdrs)
@@ -430,7 +557,10 @@ def direct_html(url: str, referer: str | None = None,
         proxies=proxies,
         cookies=jar,
     )
+    note_response(url, resp.status_code)
     if resp.status_code == 304:
+        # 只有确实带过条件头时才可能收到 304；开关关掉后这里仍会命中"服务端
+        # 无条件回 304"的异常情况，此时把空正文交回调用方比假装未变更更诚实。
         return 304, "", None
     if cache is not None:
         cache.put(url, resp.headers)
@@ -498,8 +628,10 @@ def generic_request(method: str, url: str, *, headers: dict | None = None,
         kwargs["cookies"] = jar
     if _cffi_requests is not None:
         try:
-            resp = _cffi_requests.request(method.upper(), url, impersonate=LOCKED_IMPERSONATE, **kwargs)
+            resp = cffi_session().request(
+                method.upper(), url, impersonate=LOCKED_IMPERSONATE, **kwargs)
             hdrs = dict(resp.headers)
+            note_response(url, resp.status_code)
             return (resp.status_code, decode_bytes(resp.content, hdrs), hdrs,
                     {k: v for k, v in (getattr(resp, "cookies", {}) or {}).items()})
         except Exception as _ce:
@@ -508,6 +640,7 @@ def generic_request(method: str, url: str, *, headers: dict | None = None,
                 raise
     resp = session().request(method.upper(), url, **kwargs)
     hdrs = dict(resp.headers)
+    note_response(url, resp.status_code)
     return resp.status_code, decode_body(resp), hdrs, dict(resp.cookies)
 
 

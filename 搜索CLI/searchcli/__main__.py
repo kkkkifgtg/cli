@@ -38,8 +38,23 @@ def _setup_logging(verbose: bool) -> None:
                format="<green>{time:HH:mm:ss}</green> <level>{message}</level>")
 
 
+def _fail(kind: str, query: str, message: str, *, code: str) -> int:
+    """参数/配置类错误也走 stdout JSON（契约：stdout 只有 JSON，任何时候都可解析）。
+
+    退出码保持非 0（2），调用方既能按码分流，也能解析 error 字段拿原因。
+    """
+    logger.error("{}", message)
+    payload = build_payload(kind, query, "", [], [],
+                            extra={"error": message, "error_code": code})
+    emit(payload)
+    return 2
+
+
 def cmd_search(args) -> int:
     t0 = time.monotonic()
+    guard = _require_query(args.query, "search")
+    if guard is not None:
+        return guard
     specs, bad = load_engines()
     for b in bad:
         logger.warning("[配置] {}", b)
@@ -47,8 +62,7 @@ def cmd_search(args) -> int:
     try:
         tw = parse_time(args.time)
     except ValueError as e:
-        logger.error("{}", e)
-        return 2
+        return _fail("search", args.query, str(e), code="bad-time")
     paths.ensure_dirs()
 
     # 缓存：键含全部影响结果的参数（防 --time 串味）
@@ -58,8 +72,7 @@ def cmd_search(args) -> int:
     if not args.no_cache:
         hit = _cache.get(ckey)
         if hit is not None:
-            hit = dict(hit)
-            hit["cache"] = "hit"
+            hit = _cache.mark_hit(hit)
             return emit(hit, save=args.save)
 
     allow_browser = not args.no_browser
@@ -67,17 +80,19 @@ def cmd_search(args) -> int:
         ids = [x.strip() for x in args.engine.split(",") if x.strip()]
         unknown = [i for i in ids if i not in specs]
         if unknown:
-            logger.error("未知引擎：{}（可用：{}）", ",".join(unknown),
-                         ", ".join(sorted(specs)))
-            return 2
+            return _fail("search", args.query,
+                         "未知引擎：" + ",".join(unknown)
+                         + "（可用：" + ", ".join(sorted(specs)) + "）",
+                         code="unknown-engine")
         picked = [specs[i] for i in ids]
         results = run_explicit(picked, args.query, tw=tw, store=store, book=BOOK,
                                allow_browser=allow_browser)
     else:
         parallel, serial = default_chain(specs, store)
         if not parallel and not serial:
-            logger.error("默认链为空（config/engines/ 没有可用引擎）")
-            return 2
+            return _fail("search", args.query,
+                         "默认链为空（config/engines/ 没有可用引擎）",
+                         code="empty-chain")
         results = run_groups(parallel, serial, args.query, tw=tw, store=store,
                              book=BOOK, allow_browser=allow_browser)
 
@@ -93,9 +108,16 @@ def cmd_search(args) -> int:
     engine_sites = {i: site_of(s.endpoint) for i, s in specs.items() if s.endpoint}
     merged = merge(results, limit=args.limit, tw=tw, engine_sites=engine_sites)
     elapsed = int((time.monotonic() - t0) * 1000)
+    # 时间过滤是否真的生效必须显式告知：所有引擎都 time_applied=False 时
+    # payload 仍写 time=3d 会让调用方以为"筛过时间"，其实一条都没筛。
+    time_applied = any(r.time_applied for r in results if r.ok)
+    extra = {}
+    if tw is not None and not tw.is_empty() and not time_applied:
+        extra["time_warning"] = ("没有引擎支持该时间过滤（time_applied 全为 false），"
+                                 "结果未按时间筛选")
     payload = build_payload("search", args.query, args.time or "", results, merged,
                             cache_state="bypassed" if args.no_cache else "miss",
-                            elapsed_ms=elapsed)
+                            elapsed_ms=elapsed, extra=extra or None)
     if not args.no_cache:
         _cache.put(ckey, payload)
     return emit(payload, save=args.save)
@@ -103,17 +125,32 @@ def cmd_search(args) -> int:
 
 def cmd_find(args) -> int:
     from .vertical import run_find
+    guard = _require_query(args.query, "find")
+    if guard is not None:
+        return guard
     return run_find(args.source, args.query, limit=args.limit,
                     no_cache=args.no_cache, save=args.save)
 
 
+def _require_query(query: str, kind: str) -> int | None:
+    """空查询前置拦截：早先空串会照发 9 个引擎，白烧额度后返回 0 条。
+
+    返回非 None 即代表"已处理并应直接返回该退出码"。
+    """
+    if (query or "").strip():
+        return None
+    return _fail(kind, query, "查询不能为空", code="empty-query")
+
+
 def cmd_site(args) -> int:
     from .platform import run_site
+    guard = _require_query(args.query, "site")
+    if guard is not None:
+        return guard
     try:
         tw = parse_time(args.time)
     except ValueError as e:
-        logger.error("{}", e)
-        return 2
+        return _fail("site", args.query, str(e), code="bad-time")
     return run_site(args.platform, args.query, limit=args.limit, tw=tw,
                     no_cache=args.no_cache, save=args.save)
 

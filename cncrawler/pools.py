@@ -11,8 +11,6 @@ import os
 import threading
 from pathlib import Path
 
-import requests
-
 from webcore.reliability import rate_limit
 
 
@@ -37,6 +35,8 @@ class ProxyPool:
 
     @staticmethod
     def _validate(proxy: str) -> bool:
+        import requests  # 延迟导入：只有真的配了代理池要测活时才需要它
+
         scheme = proxy.split("://", 1)[0] or "http"
         proxies = {scheme: proxy, "https": proxy}
         try:

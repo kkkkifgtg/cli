@@ -14,4 +14,5 @@ from .http import (  # noqa: F401
     decode_body, decode_bytes, plain_text_len, is_shell, is_text_payload,
     direct_html, generic_request, fetch_page,
     raw_to_text, body_to_text, text_to_body,
+    merge_params,
 )

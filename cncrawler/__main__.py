@@ -13,6 +13,8 @@ import argparse
 import json
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -22,6 +24,19 @@ from .extract import extract
 from .fetch import fetch_url
 from .output import ensure_root, save
 from webcore.reliability import Checkpoint, FingerprintStore, backoff_sleep, configure_rate
+
+_FP: FingerprintStore | None = None
+_FP_LOCK = threading.Lock()
+
+
+def fingerprints() -> FingerprintStore:
+    """进程内唯一指纹库：每篇 URL 都 new 一次会反复读/写整份 JSON（O(n²)）。"""
+    global _FP
+    if _FP is None:
+        with _FP_LOCK:
+            if _FP is None:
+                _FP = FingerprintStore(WORKDIR / "fingerprints.json")
+    return _FP
 
 try:  # Windows GBK 控制台兜底
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -48,29 +63,41 @@ def site_root(host: str) -> str:
 
 
 def process_url(url: str, args, root, *, referer: str | None = None,
-                title_hint: str = "") -> bool:
-    """抓取单篇并落盘；返回是否产出文件。"""
-    fp = FingerprintStore(WORKDIR / "fingerprints.json")
+                title_hint: str = "") -> str:
+    """抓取单篇并落盘；返回 "ok" | "fail" | "skip"（三态，退出码据此判定）。
+
+    早先是布尔值，而 dedup / 304 跳过与"抓取失败"都返回 False，批量层无法区分
+    "这条本来就不该重抓"与"这条真的没抓到"，结果任何失败都 exit 0。
+    """
+    fp = fingerprints()
     if not args.no_dedup and fp.seen_url(url):
         logger.info("跳过（指纹已存在）：{}", url)
-        return False
+        return "skip"
     logger.info("[抓取] {} {}", url, f"《{title_hint}》" if title_hint else "")
+    # --no-dedup 的语义是"强制重抓"：连带把条件缓存（ETag/If-None-Match）也关掉，
+    # 否则服务端回 304，我们既拿不到正文也不会落盘，"强制"变成了"静默跳过"。
+    # 这一条实测踩过：同一 URL 改动后重抓，永远停在"[未变更] 跳过"。
+    from webcore import http as _wh
+    _wh.set_conditional_cache(not getattr(args, "no_dedup", False))
     fetched = fetch_url(url, allow_browser=not args.no_browser, referer=referer)
     if fetched.status == 304:  # ETag/Last-Modified 命中：内容未变，不重复落盘
         logger.info("[未变更] 服务器返回 304，跳过：{}", url)
         fp.add(url)
-        return False
+        return "skip"
     if args.keep_raw:
         from webcore.reliability import save_raw
         save_raw(root, url, fetched.html)
     article = extract(fetched)
     if not article.ok:
-        logger.warning("[失败] 正文仅 {} 字符（方式 {}），疑似壳页/反爬。标题：{}",
-                       article.kept_len, article.method, article.title)
+        # 归因必须说人话：DNS 失败/404/拦截页/空响应 都和"疑似壳页"不是一回事，
+        # 早先一律甩"疑似壳页/反爬"，排查时只能靠猜。
+        logger.warning("[失败] {}（方式 {}，正文 {} 字符）。标题：{}",
+                       article.reason(), article.method, article.kept_len,
+                       article.title)
         from .pools import cookie_pool
-        if cookie_pool:
+        if cookie_pool and article.http_status in (0, 401, 403, 412, 418):
             cookie_pool.report_fail(urlsplit(url).netloc)
-        return False
+        return "fail"
     paths = save(article, root, dedup=not args.no_dedup,
                  raw_html=None if args.no_raw else fetched.html,
                  mirror_images=getattr(args, "mirror_images", False))
@@ -79,38 +106,74 @@ def process_url(url: str, args, root, *, referer: str | None = None,
         logger.info("[成功] {} | {} | {} 字符（{}）→ {}",
                     article.site_name, article.method, article.kept_len,
                     article.status, paths[0])
-    return True
+        return "ok"
+    return "skip"  # 去重命中（同 URL 已有落盘）
 
 
 def _run_batch(urls: list[str], args, root, checkpoint_key: str,
                referers: dict[str, str] | None = None,
-               title_hints: dict[str, str] | None = None) -> None:
+               title_hints: dict[str, str] | None = None) -> dict:
+    """批量抓取；返回计数 {"ok","fail","skip"}，供退出码如实反映成败。
+
+    早先只 log 不进返回值，任何失败都 exit 0，调用方（脚本/agent）无法分流。
+    """
+    stats = {"ok": 0, "fail": 0, "skip": 0}
+    lock = threading.Lock()
     cp = Checkpoint(WORKDIR / f"checkpoint-{checkpoint_key}.json")
-    for i, url in enumerate(urls):
-        if not args.no_dedup and cp.is_done(url):
-            logger.info("断点跳过（已完成）：{}", url)
-            continue
-        try:  # 同主机间隔由 reliability.rate_limit 统一保证
-            if process_url(url, args, root, referer=(referers or {}).get(url),
-                           title_hint=(title_hints or {}).get(url, "")):
+    fp = fingerprints()
+
+    def work(item: tuple[int, str]) -> None:
+        i, url = item
+        try:  # 同主机间隔由 reliability.rate_limit 统一保证（主机级槽位，多线程安全）
+            if not args.no_dedup and cp.is_done(url):
+                logger.info("断点跳过（已完成）：{}", url)
+                with lock:
+                    stats["skip"] += 1
+                return
+            outcome = process_url(url, args, root, referer=(referers or {}).get(url),
+                                  title_hint=(title_hints or {}).get(url, ""))
+            with lock:
+                stats[outcome] += 1
+            if outcome == "ok":
                 cp.mark(url)
         except Exception as e:
             logger.error("[异常] {}：{}", url, e)
-            backoff_sleep(i + 1)  # 连续失败时指数退避
+            with lock:
+                stats["fail"] += 1
+            backoff_sleep(min(i + 1, 5))  # 连续失败时指数退避（封顶，避免长睡）
+
+    workers = max(1, int(getattr(args, "workers", 1) or 1))
+    try:
+        if workers == 1 or len(urls) <= 1:
+            for item in enumerate(urls):
+                work(item)
+        else:
+            with ThreadPoolExecutor(max_workers=workers,
+                                    thread_name_prefix="crawl") as pool:
+                list(pool.map(work, enumerate(urls)))
+    finally:
+        cp.flush()
+        fp.flush()
+    return stats
+
+
+def _exit_code(stats: dict | None) -> int:
+    """0=全部成功（或全部被礼让跳过）；1=至少一条没拿到正文。"""
+    if not stats:
+        return 0
+    return 1 if stats.get("fail") else 0
 
 
 def cmd_grab(args) -> int:
     root = ensure_root()
-    _run_batch(args.urls, args, root, f"grab-{args.delay}")
-    return 0
+    return _exit_code(_run_batch(args.urls, args, root, f"grab-{args.delay}"))
 
 
 def cmd_baike(args) -> int:
     root = ensure_root()
     urls = [u if u.startswith("http") else f"https://baike.baidu.com/item/{quote(u)}"
             for u in args.lemmas]
-    _run_batch(urls, args, root, f"baike-{args.delay}")
-    return 0
+    return _exit_code(_run_batch(urls, args, root, f"baike-{args.delay}"))
 
 
 def cmd_crawl(args) -> int:
@@ -158,9 +221,12 @@ def cmd_crawl(args) -> int:
             links.append(url)
     links = links[: args.max]
     logger.info("[列表] {} 候选 {} 条", args.url, len(links))
-    _run_batch(links, args, root, f"crawl-{FingerprintStore.key(args.url)[:8]}",
-               referers={u: args.url for u in links})  # 详情页 Referer=列表页
-    return 0
+    if not links:
+        logger.error("[失败] 列表页未抽出任何候选链接：{}", args.url)
+        return 1
+    stats = _run_batch(links, args, root, f"crawl-{FingerprintStore.key(args.url)[:8]}",
+                       referers={u: args.url for u in links})  # 详情页 Referer=列表页
+    return _exit_code(stats)
 
 
 def cmd_rss(args) -> int:
@@ -168,6 +234,7 @@ def cmd_rss(args) -> int:
     root = ensure_root()
     from .rss import fetch_feed, parse_feed, parse_opml
 
+    failed = 0
     targets: list[str] = []  # feed 地址列表
     if args.source.endswith(".opml") or Path(args.source).suffix.lower() == ".opml":
         feeds = parse_opml(args.source)
@@ -185,12 +252,14 @@ def cmd_rss(args) -> int:
                      if Path(feed).exists() else fetch_feed(feed, args.limit))
         except Exception as e:
             logger.error("[feed 失败] {}：{}", feed, e)
+            failed += 1
             continue
         logger.info("[feed] {} 条目 {} 条", feed, len(items))
-        _run_batch([it["link"] for it in items], args, root,
-                   f"rss-{FingerprintStore.key(feed)[:8]}",
-                   title_hints={it["link"]: it["title"] for it in items})
-    return 0
+        stats = _run_batch([it["link"] for it in items], args, root,
+                           f"rss-{FingerprintStore.key(feed)[:8]}",
+                           title_hints={it["link"]: it["title"] for it in items})
+        failed += stats.get("fail", 0)
+    return 1 if failed else 0
 
 
 def cmd_flow(args) -> int:
@@ -311,17 +380,26 @@ def cmd_site(args) -> int:
 def cmd_verify(args) -> int:
     """还原验证：md 渲染成新闻样式网页，与原站实时截图并排对照 + 还原度评分。"""
     from .render import verify
+    bad = 0
     for md in args.files:
         md_path = Path(md)
         if not md_path.exists():
             logger.error("[失败] 文件不存在：{}", md)
+            bad += 1
             continue
         logger.info("[验证] {}", md_path.name)
         result = verify(md_path)
         fid = result["fidelity"]
+        ratio = fid["ratio"]
         logger.info("[对照页] {}｜还原度 {}/{} 块命中，长度比 {:.0%}（1.0 附近为佳）",
-                    result["file"], fid["hits"], fid["chunks"], fid["ratio"])
-    return 0
+                    result["file"], fid["hits"], fid["chunks"], ratio)
+        # 还原度是有门槛的：0 命中或长度比偏离 1 太远说明抓到的不是这篇文章的正文
+        # （壳页/列表页/容器选错），此时必须如实判失败，而不是 exit 0 让调用方以为通过。
+        if fid["hits"] == 0 or not (0.5 <= ratio <= 2.0):
+            logger.error("[还原失败] 还原度不达标（命中 {}/{}，长度比 {:.0%}）——正文可能抓错页面",
+                         fid["hits"], fid["chunks"], ratio)
+            bad += 1
+    return 1 if bad else 0
 
 
 def _setup_logging(args) -> None:
@@ -336,8 +414,11 @@ def _setup_logging(args) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="cncrawler", description="通用中文网页爬虫 CLI（直连优先，Edge 原生兜底）")
-    parser.add_argument("--out", default=None, help="覆盖落盘根目录（默认 H:\\date\\爬虫数据）")
-    parser.add_argument("--delay", type=float, default=3.0, help="同主机请求间隔秒数（默认 3）")
+    parser.add_argument("--out", default=None, help="覆盖落盘根目录（默认 F:\\date\\爬虫数据）")
+    parser.add_argument("--delay", type=float, default=1.0,
+                        help="同主机请求间隔秒数（默认 1；被限流时该主机自动加倍）")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="批量抓取并发线程数（默认 1=串行；多站点批量可调大，同主机仍受 --delay 限速）")
     parser.add_argument("--no-browser", action="store_true", help="禁用浏览器兜底")
     parser.add_argument("--no-dedup", action="store_true", help="关闭全局指纹去重")
     parser.add_argument("--no-raw", action="store_true", help="不保存原始 HTML（默认三轨落盘）")

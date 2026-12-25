@@ -16,6 +16,7 @@ time_filter:
       params:
         name: "{{ query }}"
         count: "1"
+        language: "zh"      # 中文地名（北京/上海…）不带 language 时地理编码返回空 results
     - url: https://api.open-meteo.com/v1/forecast
       params:
         latitude: "{{ prev.results.0.latitude }}"

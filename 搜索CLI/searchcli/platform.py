@@ -36,16 +36,16 @@ def run_site(platform: str, query: str, *, limit: int = 0, tw=None,
     if not no_cache:
         hit = _cache.get(ckey)
         if hit is not None:
-            hit = dict(hit)
-            hit["cache"] = "hit"
+            hit = _cache.mark_hit(hit)
             return emit(hit, save=save)
 
     n = int(limit or spec.default_limit or 20)
     res: EngineResult = fetch_one(spec, query, limit=n, tw=tw, store=store,
                                   book=BOOK)
-    from .merge import site_of
-    merged = merge([res], limit=limit, tw=tw,
-                   engine_sites={spec.id: site_of(spec.endpoint)} if spec.endpoint else {})
+    # 平台源不传 engine_sites：Web 引擎的"自家站点过滤"是为了剔除搜索引擎自己的
+    # 导航/聚合/跳转页；平台源（GitHub / HN / StackOverflow…）的结果本来就全在
+    # 该平台域名下，套用同一规则会把全部候选当成自家页剔除（实测 count 恒 0）。
+    merged = merge([res], limit=limit, tw=tw)
     elapsed = int((time.monotonic() - t0) * 1000)
     payload = build_payload("site", query, tw.raw if tw else "", [res], merged,
                             elapsed_ms=elapsed,

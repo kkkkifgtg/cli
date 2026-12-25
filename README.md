@@ -9,6 +9,14 @@ pip install requests beautifulsoup4 pyyaml loguru fake-useragent ddddocr playwri
 python -m playwright install chromium   # 可选，仅 Edge 不可用时的回退内核
 ```
 
+共用内核 `webcore` 在 `webcore-pkg/` 里，可以 `pip install ./webcore-pkg` 装成包；
+**不装也能跑**——两个包在导入时发现 `webcore` 缺失会自动回退到仓库自带的那份
+（`cncrawler/_kernel.py`、`搜索CLI/searchcli/_kernel.py`，按显式路径加载，不靠
+`sys.path` 顺序）。装了的话优先用安装版，行为不变。
+
+旧导入路径 `cncrawler.browser` / `cncrawler.reliability` 由 `cncrawler/browser.py`
+与 `cncrawler/reliability.py` 转发到 `webcore` 同名模块（同一对象，状态不分裂）。
+
 ## 快速上手
 
 ```bash
@@ -35,7 +43,7 @@ python -m cncrawler rules --check       # 校验 RULE/ 目录与已装载规则
 python -m cncrawler rules --for "URL"   # 看某 URL 命中哪些规则
 
 # 还原验证：把抓回的 md 渲染成新闻样式网页，与原站实时截图并排对照
-python -m cncrawler verify "H:/date/爬虫数据/微信公众号/2026-10-05/xxx.md"
+python -m cncrawler verify "F:/date/爬虫数据/微信公众号/2026-10-05/xxx.md"
 ```
 
 ## 常用旗标
@@ -43,7 +51,8 @@ python -m cncrawler verify "H:/date/爬虫数据/微信公众号/2026-10-05/xxx.
 | 旗标 | 作用 |
 |---|---|
 | `--cdp` | 接管本机真实 Edge（复用登录态与指纹，弹窗属正常） |
-| `--delay 3` | 同主机请求间隔秒数（默认 3） |
+| `--delay 1` | 同主机请求间隔秒数（默认 1；被 429/403/412/503 打回时该主机自动加倍，成功后逐级回落） |
+| `--workers 1` | 批量抓取并发线程数（默认 1=串行；多站点批量可调大，同主机仍受 `--delay` 限速） |
 | `--keep-raw` | 原始响应先落盘，解析失败可重放 |
 | `--proxy 文件` | 代理列表（每行一条，自动测活剔除） |
 | `--cookies 文件` | Cookie 池 JSON（fresh→active→dead 状态机） |
@@ -51,7 +60,22 @@ python -m cncrawler verify "H:/date/爬虫数据/微信公众号/2026-10-05/xxx.
 | `--site 标签` | 只启用这些 site 标签的规则（逗号分隔） |
 | `--no-browser` | 禁用浏览器兜底，直连失败即报告 |
 | `--no-dedup` | 关闭全局 URL 指纹去重 |
-| `--out 目录` | 覆盖落盘根目录（默认 `H:\date\爬虫数据`） |
+| `--out 目录` | 覆盖落盘根目录（默认 `F:\date\爬虫数据`） |
+
+## 速度与限速
+
+- **请求节奏**：默认 1 秒/主机（泊松间隔，非等距，避开机器人特征）；被限流时该主机自动加倍（最多 4 级），成功后每 60 秒降一级——不再用一个 3 秒的固定值硬扛所有站点。
+- **并发**：`--workers N` 按线程并发，同一主机的请求仍由限速器排队，不同站点互不等待。
+- **内核提速**（同一进程内旧/新实现 A/B，`tests/test_perf_kernel.py` 守护）：
+
+| 环节 | 做法 | 实测 |
+|---|---|---|
+| 编码识别 | ASCII/UTF-8/声明编码走快路径，charset_normalizer 只在坏码时兜底 | 60KB 页 34× |
+| 站点规则匹配 | 域名列表按长度排序结果缓存，不再每篇重排 | 2.9× |
+| 落盘去重 | 站点目录建一次指纹索引，替代每篇 glob+逐个 JSON 解析 | 300 篇目录 0.32s/篇 → 索引后 ≈0 |
+| 断点 / 指纹落盘 | 内存累积、批量原子替换，替代每条重写整份 JSON | 16× / 67× |
+| HTTP 连接 | curl_cffi 线程内 Session 复用（keep-alive + TLS 会话），异常类型收敛到 OSError | 每页省一次握手 |
+| 进程启动 | requests/urllib3 延迟导入（直连走 curl_cffi，常规抓取用不到） | 导入 960ms → 548ms |
 
 ## 质量验证
 
@@ -61,7 +85,7 @@ python -m cncrawler verify "H:/date/爬虫数据/微信公众号/2026-10-05/xxx.
 ## 落盘结构（三轨）
 
 ```
-H:\date\爬虫数据\<源站中文名>\<抓取日期>\<HHMMSS-标题>.md     ← 结构化 Markdown（标题层级/超链接/图片/图注/侧栏附带块）
+F:\date\爬虫数据\<源站中文名>\<抓取日期>\<HHMMSS-标题>.md     ← 结构化 Markdown（标题层级/超链接/图片/图注/侧栏附带块）
                                        \<HHMMSS-标题>.json   ← 元数据（canonical 主键、CMS 指纹等）
                                        \<HHMMSS-标题>.html   ← 原始 HTML（可回放校对，不依赖联网还原）
 ```
@@ -79,7 +103,7 @@ H:\date\爬虫数据\<源站中文名>\<抓取日期>\<HHMMSS-标题>.md     ←
 代码在 `搜索CLI`（与 `cncrawler` 并列，只依赖共用内核 `webcore`）：
 
 ```bash
-cd "H:\date\爬虫CLI"
+cd "F:\date\爬虫CLI"
 python -m searchcli search "关键词"                 # 通用搜索：并行组 + AI 串行组
 python -m searchcli search "关键词" --time 3d        # 时间过滤（day/week/month/year、3d/2mo、2026-01-01）
 python -m searchcli search "关键词" --engine bing    # 点名引擎（可逗号组合）
@@ -128,6 +152,30 @@ tests/               # 通用性闸门：no_site_literals.py（零站点字面�
 ```
 
 文档：[GLOSSARY.md](GLOSSARY.md) · [ADR 索引](docs/adr/)
+
+## 标准化测试
+
+一条命令跑完全部闸门：
+
+```bash
+python tests/run_all.py          # 离线，约 30 秒，不联网不烧额度
+python tests/run_all.py --live   # 另加联网冒烟，约 3-5 分钟
+```
+
+| 检查项 | 跑法 | 钉住什么 |
+|---|---|---|
+| 零站点字面量（爬虫 + webcore） | `python tests/no_site_literals.py` | 核心代码保持通用，站点知识只在 RULE/ 与 sources.yaml |
+| 零站点字面量（searchcli） | `python 搜索CLI/tests/no_site_literals.py` | 引擎代码不掺站点知识、不反向依赖爬虫 |
+| 规则引擎端到端 | `python tests/test_flow_pipeline.py` | 会话/翻页/断言/聚合/写回闸门（本地夹具） |
+| 搜索全链路 | `python 搜索CLI/tests/test_search_pipeline.py` | 并行/串行/合并/轮换/冷却/重试（本地夹具） |
+| 爬虫输出契约 | `python tests/test_crawler_contracts.py` | 拦截页判失败、失败归因、域名后缀匹配、退出码 0/1 |
+| 搜索输出契约 | `python 搜索CLI/tests/test_contracts.py` | stdout 恒为 JSON、缓存命中耗时归零、GET 不带 body、平台源不被误杀 |
+| 联网冒烟 | `python .state/tests/live_smoke.py` | 两条取材路径真能用：搜索出候选、抓正文落盘、失败如实报错 |
+
+**退出码约定**（调用方据此分流，不用解析日志）：
+
+- `cncrawler`：0 = 全部成功（含去重/304 跳过）；1 = 至少一条没拿到正文（拦截页、404、DNS 失败等）
+- `searchcli`：0 = 正常输出 JSON；2 = 参数/配置错误（**该路径也会输出 `{error, error_code}` 的 JSON**，不是空 stdout）
 
 ## 已知限制
 

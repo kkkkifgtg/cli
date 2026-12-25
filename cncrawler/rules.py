@@ -25,9 +25,10 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
+from webcore.http import merge_params  # 与 searchcli 共用同一实现
 
 _HERE = Path(__file__).parent
 RULE_ROOT = _HERE.parent / "RULE"
@@ -662,19 +663,6 @@ def build_request_spec(url: str, headers: dict, kind: str = "detail",
         caller["bind"] = dict(ctx.get("bind") or {})
         caller["sign"] = dict(ctx.get("sign") or {})
     return spec
-
-
-def merge_params(url: str, params: dict) -> str:
-    """把附加查询参数并入 URL（同名键覆盖）。"""
-    if not params:
-        return url
-    parts = urlsplit(url)
-    q = parse_qs(parts.query)
-    for k, v in params.items():
-        q[k] = [str(x) for x in v] if isinstance(v, list) else [str(v)]
-    merged = {k: (vv[0] if len(vv) == 1 else vv) for k, vv in q.items()}
-    return urlunsplit((parts.scheme, parts.netloc, parts.path,
-                       urlencode(merged, doseq=True), parts.fragment))
 
 
 def base_context(url: str, kind: str = "detail", method: str = "GET",
