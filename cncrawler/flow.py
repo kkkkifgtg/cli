@@ -662,20 +662,32 @@ def _h_submit(rule: Rule, ctx: dict, allow_write: bool) -> dict:
 
 # -------------------------------------------------------------------- 编排 --
 
+# 单步重试预算上限：传输层已有连接/状态重试，flow 再无上限叠加会放大卡顿。
+_MAX_RETRY_ATTEMPTS = 3
+_MAX_BACKOFF_STEP = 3
+
+
 def _with_retries(fn, retries: int, what: str):
     """通用重试包装：偶发 TLS/连接抖动不该让整条流水线崩掉或静默缺页。
     只用于读侧（会话预热、探测总数、条目抓取）；写回动作一律不重试。"""
     last: Exception | None = None
-    for attempt in range(max(0, int(retries)) + 1):
+    budget = min(max(0, int(retries)), _MAX_RETRY_ATTEMPTS - 1)
+    for attempt in range(budget + 1):
         try:
             return fn()
         except Exception as e:
             last = e
-            if attempt < retries:
-                logger.warning("[重试] {} 第 {} 次失败（{}：{}），退避后再试",
+            if attempt < budget:
+                logger.warning("[重试·预算] {} 第 {} 次失败（{}：{}），退避后再试",
                                what, attempt + 1, type(e).__name__, str(e)[:90])
-                backoff_sleep(attempt + 1)
+                backoff_sleep(min(attempt + 1, _MAX_BACKOFF_STEP))
+
+            if attempt < retries:
+                logger.warning("[重试·预算] {} 第 {} 次失败（{}：{}），退避后再试",
+                               what, attempt + 1, type(e).__name__, str(e)[:90])
+
     raise last if last else RuntimeError(what + " 未知失败")
+
 
 
 
@@ -748,7 +760,7 @@ def run_flow(entry_url: str, *, allow_write: bool = False, dry_run: bool = False
              no_browser: bool = False, keep_raw: bool = False,
              task_name: str = "", resume: bool = True, retries: int = 2) -> dict:
     """按阶段跑一条规则驱动流水线，返回汇总（同时三轨落盘）。"""
-    retries = max(0, int(retries))
+    retries = min(max(0, int(retries)), _MAX_RETRY_ATTEMPTS - 1)
     base_retries = retries
     cfg = site_cfg_for(entry_url)
     site_name = str(cfg.get("name") or "未知来源")
@@ -805,7 +817,7 @@ def run_flow(entry_url: str, *, allow_write: bool = False, dry_run: bool = False
         ctx = _item_ctx(base, item)
         f = None
         last_err: Exception | None = None
-        for attempt in range(retries + 1):  # 条目级重试：偶发 TLS/连接失败不该丢页
+        for attempt in range(retries + 1):  # 条目级重试：已在 run_flow 收口到统一预算
             try:
                 f = fetch_item(url, ctx, no_browser=no_browser)
                 break
@@ -814,7 +826,7 @@ def run_flow(entry_url: str, *, allow_write: bool = False, dry_run: bool = False
                 if attempt < retries:
                     logger.warning("[条目 {}/{}] {} 第 {} 次失败（{}），退避重试",
                                    idx, len(items), url, attempt + 1, type(e).__name__)
-                    backoff_sleep(attempt + 1)
+                    backoff_sleep(min(attempt + 1, _MAX_BACKOFF_STEP))
         if f is None:
             logger.warning("[条目 {}/{}] {} 请求异常：{}", idx, len(items), url, last_err)
             summary["skipped"].append({"url": url,

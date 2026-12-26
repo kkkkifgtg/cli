@@ -10,11 +10,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -60,6 +62,21 @@ def site_root(host: str) -> str:
     if len(parts) >= 3 and ".".join(parts[-2:]) in MULTI_SUFFIX:
         return ".".join(parts[-3:])
     return ".".join(parts[-2:]) if len(parts) >= 2 else h
+
+
+def batch_checkpoint_key(source: str, urls: list[str], delay: float = 0.0) -> str:
+    """批次身份：源 + 输入 URL 集合 + delay 的哈希。
+
+    早先 checkpoint 文件名只区分 delay（如 checkpoint-grab-1.0.json），
+    不同抓取批次共用同一份「已完成」集合，后一批会把没抓过的 URL 当成断点跳过。
+    输入顺序不影响身份（同一批 URL 视为同一任务）。
+    """
+    digest = hashlib.sha256("\n".join(sorted(set(urls))).encode("utf-8")).hexdigest()[:12]
+    return f"{source}-{delay}-{digest}"
+
+
+# 单条 URL 在 worker 里排队/等待的总上界（秒）：防止极端限速或慢请求长期占住全部 worker
+DEFAULT_QUEUE_TIMEOUT = 15.0
 
 
 def process_url(url: str, args, root, *, referer: str | None = None,
@@ -112,25 +129,40 @@ def process_url(url: str, args, root, *, referer: str | None = None,
 
 def _run_batch(urls: list[str], args, root, checkpoint_key: str,
                referers: dict[str, str] | None = None,
-               title_hints: dict[str, str] | None = None) -> dict:
+               title_hints: dict[str, str] | None = None,
+               queue_timeout: float | None = None) -> dict:
     """批量抓取；返回计数 {"ok","fail","skip"}，供退出码如实反映成败。
 
     早先只 log 不进返回值，任何失败都 exit 0，调用方（脚本/agent）无法分流。
+    worker 队列等待有上界：超时条目计为 fail，不让慢请求把整批拖死。
     """
     stats = {"ok": 0, "fail": 0, "skip": 0}
     lock = threading.Lock()
     cp = Checkpoint(WORKDIR / f"checkpoint-{checkpoint_key}.json")
     fp = fingerprints()
     fail_streak = 0   # 连续失败次数：退避按"连续失败"算，而不是按条目序号
+    if queue_timeout is None:
+        queue_timeout = float(getattr(args, "queue_timeout", DEFAULT_QUEUE_TIMEOUT))
+    deadline = time.monotonic() + max(0.0, queue_timeout) if queue_timeout > 0 else None
+
+    def _skip(url: str) -> None:
+        logger.info("断点跳过（已完成）：{}", url)
+        with lock:
+            stats["skip"] += 1
+
+    def _fail(url: str, reason: str) -> None:
+        nonlocal fail_streak
+        logger.error("[{}] {}", reason, url)
+        with lock:
+            stats["fail"] += 1
+            fail_streak += 1
 
     def work(item: tuple[int, str]) -> None:
         nonlocal fail_streak
         i, url = item
         try:  # 同主机间隔由 reliability.rate_limit 统一保证（主机级槽位，多线程安全）
             if not args.no_dedup and cp.is_done(url):
-                logger.info("断点跳过（已完成）：{}", url)
-                with lock:
-                    stats["skip"] += 1
+                _skip(url)
                 return
             outcome = process_url(url, args, root, referer=(referers or {}).get(url),
                                   title_hint=(title_hints or {}).get(url, ""))
@@ -156,7 +188,15 @@ def _run_batch(urls: list[str], args, root, checkpoint_key: str,
         else:
             with ThreadPoolExecutor(max_workers=workers,
                                     thread_name_prefix="crawl") as pool:
-                list(pool.map(work, enumerate(urls)))
+                futs = [(pool.submit(work, item), item[1]) for item in enumerate(urls)]
+                for fut, url in futs:
+                    wait = (max(0.0, deadline - time.monotonic())
+                            if deadline is not None else None)
+                    try:
+                        fut.result(timeout=wait)
+                    except FutureTimeout:
+                        fut.cancel()
+                        _fail(url, "排队超时")
     finally:
         cp.flush()
         fp.flush()
@@ -172,14 +212,16 @@ def _exit_code(stats: dict | None) -> int:
 
 def cmd_grab(args) -> int:
     root = ensure_root()
-    return _exit_code(_run_batch(args.urls, args, root, f"grab-{args.delay}"))
+    return _exit_code(_run_batch(args.urls, args, root,
+                                 batch_checkpoint_key("grab", args.urls, args.delay)))
 
 
 def cmd_baike(args) -> int:
     root = ensure_root()
     urls = [u if u.startswith("http") else f"https://baike.baidu.com/item/{quote(u)}"
             for u in args.lemmas]
-    return _exit_code(_run_batch(urls, args, root, f"baike-{args.delay}"))
+    return _exit_code(_run_batch(urls, args, root,
+                                 batch_checkpoint_key("baike", urls, args.delay)))
 
 
 def cmd_crawl(args) -> int:
@@ -232,7 +274,8 @@ def cmd_crawl(args) -> int:
     if not links:
         logger.error("[失败] 列表页未抽出任何候选链接：{}", args.url)
         return 1
-    stats = _run_batch(links, args, root, f"crawl-{FingerprintStore.key(args.url)[:8]}",
+    stats = _run_batch(links, args, root,
+                       batch_checkpoint_key("crawl", links, args.delay),
                        referers={u: args.url for u in links})  # 详情页 Referer=列表页
     return _exit_code(stats)
 
@@ -263,8 +306,9 @@ def cmd_rss(args) -> int:
             failed += 1
             continue
         logger.info("[feed] {} 条目 {} 条", feed, len(items))
-        stats = _run_batch([it["link"] for it in items], args, root,
-                           f"rss-{FingerprintStore.key(feed)[:8]}",
+        links = [it["link"] for it in items]
+        stats = _run_batch(links, args, root,
+                           batch_checkpoint_key("rss", links, args.delay),
                            title_hints={it["link"]: it["title"] for it in items})
         failed += stats.get("fail", 0)
     return 1 if failed else 0

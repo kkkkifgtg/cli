@@ -174,12 +174,7 @@ def _browser_html_sync(url: str, timeout_ms: int = 30000, cdp: bool | None = Non
         _install_same_origin_guard(page, url)   # 站外文档级导航一律中止（防加载即跳广告站）
         _install_redirect_lock(page, url)   # 锁死 JS 自我跳转（站外导航改写为 no-op）
         page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
-        # 反爬挑战与懒加载需要时间，先固定等待再尝试 networkidle
-        page.wait_for_timeout(3000)
-        try:
-            page.wait_for_load_state("networkidle", timeout=8000)
-        except Exception:
-            pass
+        _wait_for_content(page)
         if scroll:
             _scroll_to_render(page)
         if allow_captcha and ALLOW_CAPTCHA:
@@ -198,6 +193,32 @@ def browser_html(url: str, timeout_ms: int = 30000, cdp: bool | None = None,
     return _on_browser_thread(_browser_html_sync, url, timeout_ms=timeout_ms, cdp=cdp,
                               allow_captcha=allow_captcha, scroll=scroll,
                               extra_headers=extra_headers, cookies=cookies)
+
+
+# 内容就绪判定：正文可见字符数达到该阈值即认为 JS 已渲染出正文。
+_READY_TEXT_CHARS = 200
+# 短轮询预算：每轮 250ms、最多 8 轮（2 秒），避免固定 3s + networkidle 8s 的恒定卡顿。
+_READY_POLL_MS = 250
+_READY_MAX_ROUNDS = 8
+_READY_MIN_TEXT_EXPR = "() => document.body ? (document.body.innerText || '').trim().length : 0"
+
+
+def _wait_for_content(page, *, min_chars: int = _READY_TEXT_CHARS,
+                      poll_ms: int = _READY_POLL_MS,
+                      max_rounds: int = _READY_MAX_ROUNDS) -> None:
+    """短轮询内容就绪：正文够了就立即返回，壳页/挑战页也只等固定预算。
+
+    不再无条件等 3s 再赌 8s networkidle（长连接/埋点会让 networkidle 必然超时）。
+    轮询中页面被导航销毁时提前退出，交回上层处理。
+    """
+    for _ in range(max(1, int(max_rounds))):
+        try:
+            n = page.evaluate(_READY_MIN_TEXT_EXPR)
+        except Exception:
+            return
+        if int(n or 0) >= min_chars:
+            return
+        page.wait_for_timeout(int(poll_ms))
 
 
 def _scroll_to_render(page, max_rounds: int = 15, stable_limit: int = 2) -> None:
@@ -397,7 +418,7 @@ def _ensure_page(page_url: str, *, cookies: dict | None = None,
     _install_same_origin_guard(page, page_url)
     _install_redirect_lock(page, page_url)
     page.goto(page_url, wait_until="domcontentloaded", timeout=timeout_ms)
-    page.wait_for_timeout(1500)
+    _wait_for_content(page)
     _EVAL_PAGES[page_url] = page
     return page
 
