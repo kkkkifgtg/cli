@@ -361,8 +361,8 @@ _StrictLoader.add_constructor(
 def _read_yaml(p: Path) -> dict:
     if not p.exists():
         return {}
-    with open(p, encoding="utf-8") as f:
-        return yaml.load(f, Loader=_StrictLoader) or {}
+    from .yaml_cache import load_yaml
+    return load_yaml(p, _StrictLoader) or {}
 
 
 def resolve_data(spec: str | Path) -> Path:
@@ -392,11 +392,16 @@ def _iter_rule_files() -> list[tuple[str, Path]]:
     return out
 
 
-def _ensure_types() -> None:
-    """RULE/ 里的类型由 flow.py 注册；仅走 grab/crawl 或把包当库用时，
-    注册表会是空的（KeyError/未注册报错）。首次装载前懒加载一次流水线模块——
-    flow 依赖 rules、rules 只在函数内 import flow，不构成循环。"""
-    if _TYPES_READY[0]:
+def _ensure_types(pipeline: bool = False) -> None:
+    """按需加载流水线规则类型（flow.py 注册）。
+
+    grab/crawl 只需要 request 阶段的 headers/query/cookies（本模块注册），
+    早先每次启动都无条件 import flow（~200ms：session/sequence/field/... 全部
+    规则类型 + bs4 相关辅助）完全用不上。现在只在真正需要时加载：
+    rules --list/--check、flow 模式、或命中规则的类型尚未注册。
+    flow 依赖 rules、rules 只在函数内 import flow，不构成循环。
+    """
+    if not pipeline or _TYPES_READY[0]:
         return
     _TYPES_READY[0] = True
     try:
@@ -413,7 +418,6 @@ def load_rules(force: bool = False) -> list[Rule]:
     global _LOADED
     if _LOADED is not None and not force:
         return _LOADED
-    _ensure_types()
     merged: dict[str, Rule] = {}
     global _BROKEN
     _BROKEN = []
@@ -468,17 +472,28 @@ def _parse_file(path: Path, declared_type: str) -> list[Rule]:
 def rules_for(url: str, kind: str = "", method: str = "GET",
               stage: str | None = None) -> list[Rule]:
     """命中某 URL 的规则（可按阶段过滤），保持流水线顺序。"""
+    rules = load_rules()
+
+    def _hit(rule: Rule) -> bool:
+        return rule.matches(url, kind=kind, method=method)
+
+    matched = [r for r in rules if _hit(r)]
+    if any(r.type not in RULE_TYPES for r in matched):
+        # 命中的规则里有流水线类型（sign/login/...）：这时才付 flow 的导入成本
+        _ensure_types(pipeline=True)
+        matched = [r for r in load_rules(force=True) if _hit(r)]
     out: list[Rule] = []
-    for rule in load_rules():
+    for rule in matched:
         rt = RULE_TYPES.get(rule.type)
         if rt is None:
-            continue  # load_rules 已报错/告警，这里只保证不再炸
-        if (stage is None or rt.stage == stage) and rule.matches(url, kind=kind, method=method):
+            continue
+        if stage is None or rt.stage == stage:
             out.append(rule)
     return out
 
 
 def describe_types() -> str:
+    _ensure_types(pipeline=True)
     lines: list[str] = []
     for stage in STAGES:
         kinds = [t for t in RULE_TYPES.values() if t.stage == stage]
@@ -493,6 +508,7 @@ def describe_types() -> str:
 
 def check_rules() -> tuple[list[str], list[str], list[Rule]]:
     """`rules --check` 自检：目录名必须是已注册类型；返回 (错误, 警告, 规则)。"""
+    _ensure_types(pipeline=True)
     errs: list[str] = []
     warns: list[str] = []
     if not RULE_ROOT.exists():

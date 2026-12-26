@@ -27,7 +27,7 @@ from .classify import BOOK
 from .credentials import CredentialStore
 from .merge import merge
 from .output import build_payload, emit
-from .pipeline import run_explicit, run_groups
+from .pipeline import DEFAULT_SEARCH_TIMEOUT, run_explicit, run_groups
 from .registry import default_chain, load_engines
 from .timefilter import parse_time
 
@@ -68,7 +68,7 @@ def cmd_search(args) -> int:
     # 缓存：键含全部影响结果的参数（防 --time 串味）
     ckey = _cache.cache_key("search", {
         "q": args.query, "engine": args.engine or "", "time": args.time or "",
-        "limit": args.limit})
+        "limit": args.limit, "timeout": getattr(args, "timeout", DEFAULT_SEARCH_TIMEOUT)})
     if not args.no_cache:
         hit = _cache.get(ckey)
         if hit is not None:
@@ -76,6 +76,7 @@ def cmd_search(args) -> int:
             return emit(hit, save=args.save)
 
     allow_browser = not args.no_browser
+    timeout = getattr(args, "timeout", DEFAULT_SEARCH_TIMEOUT)
     if args.engine:
         ids = [x.strip() for x in args.engine.split(",") if x.strip()]
         unknown = [i for i in ids if i not in specs]
@@ -86,7 +87,7 @@ def cmd_search(args) -> int:
                          code="unknown-engine")
         picked = [specs[i] for i in ids]
         results = run_explicit(picked, args.query, tw=tw, store=store, book=BOOK,
-                               allow_browser=allow_browser)
+                               allow_browser=allow_browser, timeout=timeout)
     else:
         parallel, serial = default_chain(specs, store)
         if not parallel and not serial:
@@ -94,7 +95,7 @@ def cmd_search(args) -> int:
                          "默认链为空（config/engines/ 没有可用引擎）",
                          code="empty-chain")
         results = run_groups(parallel, serial, args.query, tw=tw, store=store,
-                             book=BOOK, allow_browser=allow_browser)
+                             book=BOOK, allow_browser=allow_browser, timeout=timeout)
 
     for r in results:
         if r.ok:
@@ -192,6 +193,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--save", action="store_true", help="结果落盘 .state/search-results/")
     s.add_argument("--delay", type=float, default=3.0, help="同主机请求间隔秒数（默认 3）")
     s.add_argument("--no-browser", action="store_true", help="禁用 Edge 兜底（360 会失败）")
+    s.add_argument("--timeout", type=float, default=DEFAULT_SEARCH_TIMEOUT,
+                   help="统一搜索截止秒数（默认 %s；0 关闭）" % int(DEFAULT_SEARCH_TIMEOUT))
     s.add_argument("--verbose", action="store_true", help="stderr 输出调试日志")
     s.set_defaults(func=cmd_search)
 

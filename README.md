@@ -73,9 +73,12 @@ python -m cncrawler verify "F:/date/爬虫数据/微信公众号/2026-10-05/xxx.
 | 编码识别 | ASCII/UTF-8/声明编码走快路径，charset_normalizer 只在坏码时兜底 | 60KB 页 34× |
 | 站点规则匹配 | 域名列表按长度排序结果缓存，不再每篇重排 | 2.9× |
 | 落盘去重 | 站点目录建一次指纹索引，替代每篇 glob+逐个 JSON 解析 | 300 篇目录 0.32s/篇 → 索引后 ≈0 |
-| 断点 / 指纹落盘 | 内存累积、批量原子替换，替代每条重写整份 JSON | 16× / 67× |
-| HTTP 连接 | curl_cffi 线程内 Session 复用（keep-alive + TLS 会话），异常类型收敛到 OSError | 每页省一次握手 |
-| 进程启动 | requests/urllib3 延迟导入（直连走 curl_cffi，常规抓取用不到） | 导入 960ms → 548ms |
+| 断点 / 指纹落盘 | 内存累积、批量原子替换 + 跨进程文件锁（读合并），替代每条重写整份 JSON | 16× / 67× |
+| 正文提取 | 同一份 HTML 只建一次 soup：拦截页判定与时间兜底复用主 soup 的可见文本 | 夹具 23KB 页省 ~1.9ms/页 |
+| YAML 配置 | sources/RULE 解析结果按文件内容 sha1 缓存；流水线规则类型按需导入 | sources 155→8ms，RULE 322→95ms |
+| HTTP 连接 | curl_cffi 线程内 Session 复用（keep-alive + TLS 会话）；陈旧连接（curl 56/55）换池重试一次，只限 GET/HEAD/OPTIONS | 每页省一次握手，偶发 RST 不再算失败 |
+| 浏览器兜底 | 固定等 3s + networkidle 8s → 250ms 轮询内容就绪，最长 2s 预算，就绪即走 | 兜底页至少省 3s |
+| 进程启动 | requests/urllib3 延迟导入（直连走 curl_cffi，常规抓取用不到） | 导入 ~0.96s → ~0.72s，`--help` 约 1.5s |
 
 ## 质量验证
 
@@ -126,6 +129,8 @@ python -m searchcli engines                          # 列出全部引擎与分�
 **凭据**：`.secrets/search-credentials.json`（引擎名 → key 列表，环境变量可覆盖），不进代码/文档/版本库。
 
 ## 架构
+
+分层取舍与演进方向见 `docs/架构评审-2026-12.md`（结论：单机批量场景不重构，优先补按主机调度与状态接口化）。
 
 ```
 webcore-pkg/webcore/  # 共用内核（搜索CLI 与爬虫共用，站点无关）

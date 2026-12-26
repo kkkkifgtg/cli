@@ -108,6 +108,26 @@ def test_output_index() -> None:
         check("新增后免扫描命中", output._already_fetched(site_dir, "https://example.com/b"))
 
 
+def test_yaml_cache() -> None:
+    print("[6] YAML 解析缓存")
+    import yaml
+    from cncrawler.yaml_cache import load_yaml
+    from cncrawler.extract import _HERE, _StrictLoader
+
+    p = _HERE / "sources.yaml"
+    direct = yaml.load(p.read_text(encoding="utf-8"), Loader=_StrictLoader)
+    check("首次解析与 YAML 一致", load_yaml(p, _StrictLoader) == direct)
+    check("二次命中仍与 YAML 一致", load_yaml(p, _StrictLoader) == direct)
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td) / "rules.yaml"
+        tp.write_text("a: 1\n", encoding="utf-8")
+        first = load_yaml(tp)
+        tp.write_text("a: 2\n", encoding="utf-8")
+        second = load_yaml(tp)
+        check("临时文件不走缓存（改内容立即可见）",
+              first.get("a") == 1 and second.get("a") == 2)
+
+
 def main() -> int:
     t0 = time.perf_counter()
     test_decode_fast_path()
@@ -115,6 +135,7 @@ def main() -> int:
     test_adaptive_rate()
     test_batched_state()
     test_output_index()
+    test_yaml_cache()
     print()
     if FAILS:
         print("失败 %d 项：" % len(FAILS))

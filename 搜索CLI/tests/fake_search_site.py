@@ -18,11 +18,9 @@ Q = chr(34)
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "FakeSearch/1.0"
-    # HTTP/1.1 + 显式关闭 keep-alive：curl_cffi 默认 impersonate 走 HTTP/2，
-    # 而标准库 ThreadingHTTPServer 只讲 HTTP/1.1；不发 Connection: close
-    # 时 curl 会等一个永远不来的 h2 响应而挂住。
+    # HTTP/1.1 keep-alive：curl_cffi 的连接池会复用连接；若服务端每个响应后
+    # 悄悄关 socket，复用旧连接会偶发 curl(56) Recv failure（假失败）。
     protocol_version = "HTTP/1.1"
-    close_connection = True
     stats: dict = {}
     lock = threading.Lock()
     active = 0
@@ -57,7 +55,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 

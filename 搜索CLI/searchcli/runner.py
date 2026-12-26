@@ -15,7 +15,6 @@ import time
 from urllib.parse import quote
 
 from webcore.http import is_shell
-from webcore.reliability import backoff_sleep
 
 from . import classify
 from .classify import (AUTH, BOT_WALL, INVALID_RESPONSE, QUOTA,
@@ -105,12 +104,30 @@ def execute_once(spec: EngineSpec, query: str, *, limit: int,
 
 def fetch_one(spec: EngineSpec, query: str, *, limit: int,
               tw: TimeWindow | None, store: CredentialStore,
-              book: classify.CooldownBook, allow_browser: bool = True) -> EngineResult:
-    """单引擎全语义（见模块 docstring）。"""
+              book: classify.CooldownBook, allow_browser: bool = True,
+              deadline: float | None = None) -> EngineResult:
+    """单引擎全语义（见模块 docstring）；deadline 为统一截止的单调时刻。"""
     t0 = time.monotonic()
 
     def _elapsed() -> int:
         return int((time.monotonic() - t0) * 1000)
+
+    def _remaining() -> float:
+        """距统一截止剩余秒数；None 表示不限时。"""
+        return 0.0 if deadline is None else max(0.0, deadline - time.monotonic())
+
+    def _timed_out() -> bool:
+        return deadline is not None and _remaining() <= 0
+
+    def _timeout() -> EngineResult:
+        """截止到点时如实返回超时结果，不再重试或换 key。"""
+        return EngineResult(spec.id, False, status="failed", failure="transient",
+                            detail="timeout: deadline exceeded", elapsed_ms=_elapsed(),
+                            keys_used=keys_used, retried=attempt > 0)
+
+    if deadline is not None and _remaining() <= 0:
+        return EngineResult(spec.id, False, status="failed", failure="transient",
+                            detail="timeout: deadline exceeded", elapsed_ms=0)
 
     if book.blocked(spec.id):
         return EngineResult(spec.id, False, status="skipped", detail="cooling",
@@ -141,6 +158,8 @@ def fetch_one(spec: EngineSpec, query: str, *, limit: int,
     anonymous_used = False
     stall = 0
     while True:
+        if _timed_out():
+            return _timeout()
         if mode == "none":
             key = None
         elif mode == "key_only":
@@ -194,7 +213,11 @@ def fetch_one(spec: EngineSpec, query: str, *, limit: int,
                 break
             if kind == TRANSIENT and attempt == 0:
                 attempt += 1
-                backoff_sleep(1, base=1.2)
+                if _timed_out():
+                    return _timeout()
+                time.sleep(min(1.2 + 1.0, _remaining()) if deadline is not None else 1.2 + 1.0)
+                if _timed_out():
+                    return _timeout()
                 continue              # 同引擎重试一次
             break
         except Exception as e:
@@ -202,7 +225,11 @@ def fetch_one(spec: EngineSpec, query: str, *, limit: int,
             last_detail = f"{type(e).__name__}: {e}"[:200]
             if last_kind == TRANSIENT and attempt == 0:
                 attempt += 1
-                backoff_sleep(1, base=1.2)
+                if _timed_out():
+                    return _timeout()
+                time.sleep(min(1.2 + 1.0, _remaining()) if deadline is not None else 1.2 + 1.0)
+                if _timed_out():
+                    return _timeout()
                 continue
             break
     return EngineResult(spec.id, False, status="failed", failure=last_kind,

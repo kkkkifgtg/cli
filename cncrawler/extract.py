@@ -47,12 +47,11 @@ _StrictLoader.add_constructor(
 
 def load_registry() -> dict:
     """内置 sources.yaml + 用户覆盖 config/sources.user.yaml，并做配置自检。"""
-    with open(_HERE / "sources.yaml", encoding="utf-8") as f:
-        reg = yaml.load(f, Loader=_StrictLoader)
+    from .yaml_cache import load_yaml
+    reg = load_yaml(_HERE / "sources.yaml", _StrictLoader)
     user = _HERE.parent / "config" / "sources.user.yaml"
     if user.exists():
-        with open(user, encoding="utf-8") as f:
-            override = yaml.load(f, Loader=_StrictLoader) or {}
+        override = load_yaml(user, _StrictLoader) or {}
         reg.setdefault("sources", {}).update(override.get("sources", {}))
 
     # 同名站点会共用 F:\date\爬虫数据\<站点名> 落盘目录，抓多了无法区分来源

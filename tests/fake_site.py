@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 # 每页 3 个数字，共 4 页（总和见 total_expected）
@@ -40,6 +40,9 @@ ARTICLE_BODY = ("这是一篇正常的文章正文，用于验证成功路径不
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "FixtureSite/1.0"
+    # HTTP/1.0 会在每个响应后关连接：curl_cffi 复用连接池时会偶发 curl(56)
+    # （真实站点普遍 HTTP/1.1 keep-alive，夹具也按 1.1 讲，避免假失败）
+    protocol_version = "HTTP/1.1"
     stats: dict = {"pages": 0, "submits": 0, "unauthorized": 0, "last_headers": {},
                  "signed": 0, "bad_sign": 0}
 
@@ -132,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class FixtureSite:
     def __init__(self):
-        self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 

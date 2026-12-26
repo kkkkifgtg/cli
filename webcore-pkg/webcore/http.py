@@ -50,6 +50,15 @@ def _is_tls_cert_failure(exc: BaseException) -> bool:
             or ("ssl" in msg and "error" in msg))
 
 
+def _is_stale_conn_error(exc: BaseException) -> bool:
+    """连接池里的旧 keep-alive 连接已被服务端关闭（curl 56/55）——换连接重试即可。"""
+    msg = str(exc).lower()
+    return any(k in msg for k in (
+        "recv failure", "connection was reset", "connection reset",
+        "empty reply", "connection died", "send failure", "broken pipe",
+        "curl: (56)", "curl: (55)"))
+
+
 # requests 的异常体系整体继承 IOError(OSError)（requests.exceptions.RequestException
 # 源码即 class RequestException(IOError)），所以这里用 OSError 覆盖它即可，
 # 顶层不再 import requests —— 每个进程省 ~0.4s（requests 连带 urllib3 的导入开销）。
@@ -158,18 +167,63 @@ def session() -> requests.Session:
     return s
 
 
-def cffi_session():
+def cffi_session(reset: bool = False):
     """线程本地 curl_cffi Session：**复用连接与 TLS 会话**。
 
     早先每次 `curl_cffi.requests.get` 都新建连接，HTTPS 下每页都要重做
     握手与 TLS 指纹协商（实测占单页耗时的大头）；复用后同一线程的连续请求
     走 keep-alive，与 requests 路径的连接复用口径一致。
+
+    reset=True：丢弃本线程连接池（服务端悄悄关了 keep-alive 时，
+    复用旧连接会得到 curl(56) Recv failure，需换新连接重试一次）。
     """
+    if reset:
+        # 必须丢弃旧 Session 对象本身：curl_cffi 的连接池绑在 Session 上，
+        # 只 close 不置空会继续复用旧池里的陈旧连接（curl 56 反复出现）。
+        old = getattr(_cffi_tls, "session", None)
+        _cffi_tls.session = None
+        if old is not None:
+            try:
+                old.close()
+            except Exception:
+                pass
+        return cffi_session()
     s = getattr(_cffi_tls, "session", None)
     if s is None:
         s = _cffi_requests.Session()
         _cffi_tls.session = s
     return s
+
+
+# 强制幂等方法白名单：只有这些方法与「陈旧连接」叠加时才允许换连接重试；
+# POST/PUT/PATCH/DELETE 可能已被服务端处理，重发会造成重复写回。
+_IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_MAX_STALE_RETRIES = 1
+
+
+def _cffi_request_with_stale_retry(verb: str, url: str, **kwargs):
+    """curl_cffi 单次请求 + 陈旧连接换连接重试（预算 1 次，仅幂等方法）。
+
+    返回 (response, error)：成功 response 非 None；失败 error 不为 None，
+    由调用方决定是回退 requests（TLS 类）还是原样抛出。
+    """
+    s = cffi_session()
+    try:
+        if verb == "GET":
+            return s.get(url, **kwargs), None
+        return s.request(verb, url, **kwargs), None
+    except Exception as exc:
+        if verb not in _IDEMPOTENT_METHODS or _MAX_STALE_RETRIES < 1 or not _is_stale_conn_error(exc):
+            return None, exc
+    fresh = cffi_session(reset=True)
+    if fresh is s:
+        return None, exc
+    try:
+        if verb == "GET":
+            return fresh.get(url, **kwargs), None
+        return fresh.request(verb, url, **kwargs), None
+    except Exception as exc:
+        return None, exc
 
 
 def build_headers(url: str, kind: str = "detail", referer: str | None = None) -> dict:
@@ -559,14 +613,14 @@ def direct_html(url: str, referer: str | None = None,
             headers["If-Modified-Since"] = cond["Last-Modified"]
     proxies = HOOKS.proxies() if HOOKS.proxies else None
     if _cffi_requests is not None:
-        try:
-            resp = cffi_session().get(url, headers=headers, timeout=15,
-                                      impersonate=LOCKED_IMPERSONATE, proxies=proxies,
-                                      cookies=jar, allow_redirects=True)
-        except Exception as _ce:
+        resp, _ce = _cffi_request_with_stale_retry(
+            "GET", url, headers=headers, timeout=15,
+            impersonate=LOCKED_IMPERSONATE, proxies=proxies,
+            cookies=jar, allow_redirects=True)
+        if resp is None:
             # libcurl 证书/TLS 握手类失败（curl 60/35）：回退 requests（certifi 全量证书包）。
             if not _is_tls_cert_failure(_ce):
-                raise
+                raise _ce
             resp = session().get(url, headers=headers, timeout=(3, 15),
                                  proxies=proxies, cookies=jar)
             note_response(url, resp.status_code)
@@ -662,19 +716,20 @@ def generic_request(method: str, url: str, *, headers: dict | None = None,
         kwargs["data"] = data
     if jar:
         kwargs["cookies"] = jar
+    verb = str(method).upper()
     if _cffi_requests is not None:
-        try:
-            resp = cffi_session().request(
-                method.upper(), url, impersonate=LOCKED_IMPERSONATE, **kwargs)
+        resp, _ce = _cffi_request_with_stale_retry(
+            verb, url, impersonate=LOCKED_IMPERSONATE, **kwargs)
+        if resp is None:
+            # 证书/TLS 握手类失败（curl 60/35）→ 回退 requests（certifi 全量证书包）
+            if not _is_tls_cert_failure(_ce):
+                raise _ce
+        else:
             hdrs = dict(resp.headers)
             note_response(url, resp.status_code)
             return (resp.status_code, decode_bytes(resp.content, hdrs), hdrs,
                     {k: v for k, v in (getattr(resp, "cookies", {}) or {}).items()})
-        except Exception as _ce:
-            # 证书/TLS 握手类失败（curl 60/35）→ 回退 requests（certifi 全量证书包）
-            if not _is_tls_cert_failure(_ce):
-                raise
-    resp = session().request(method.upper(), url, **kwargs)
+    resp = session().request(verb, url, **kwargs)
     hdrs = dict(resp.headers)
     note_response(url, resp.status_code)
     return resp.status_code, decode_body(resp), hdrs, dict(resp.cookies)
